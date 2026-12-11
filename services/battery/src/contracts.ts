@@ -4,6 +4,8 @@ import { BatterySample } from '@deskpulse/shared/ingest';
 import { LIMITS } from '@deskpulse/shared/limits';
 import { z } from 'zod';
 
+import { RAW_RETENTION_DAYS } from './jobs/retention.js';
+
 /**
  * The gateway-to-battery contracts that `@deskpulse/shared` has no public
  * counterpart for. They are built only from shared schemas, so every item
@@ -12,6 +14,7 @@ import { z } from 'zod';
 
 /** One alert per battery alert type at most. */
 const MAX_ALERTS = 3;
+const MS_PER_DAY = 86_400_000;
 
 /** `POST /samples`: the battery samples of one ingest batch, as the gateway splits them out. */
 export const SampleBatch = z.strictObject({
@@ -39,9 +42,13 @@ export type FocusSession = z.infer<typeof FocusSession>;
 /**
  * `POST /power-by-app`: the range and the sessions in it, which the gateway
  * fetches from sessions (SPEC §5 battery). A body rather than a query string,
- * since a range of up to 92 days holds far more sessions than a URL can.
+ * since a range of up to 90 days holds far more sessions than a URL can. The
+ * shared range allows 92 days, but readings older than the raw retention are
+ * gone, so the oldest days would come back empty: the cap is the retention.
  */
 export const PowerByAppRequest = TimeRangeQuery.safeExtend({
   sessions: z.array(FocusSession).max(LIMITS.exportSessions),
+}).refine((r) => Date.parse(r.to) - Date.parse(r.from) <= RAW_RETENTION_DAYS * MS_PER_DAY, {
+  message: `the range is at most ${RAW_RETENTION_DAYS} days`,
 });
 export type PowerByAppRequest = z.infer<typeof PowerByAppRequest>;

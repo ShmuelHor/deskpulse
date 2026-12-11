@@ -145,6 +145,24 @@ describe('battery routes', () => {
       expect(response.statusCode).toBe(HTTP_OK);
     });
 
+    it('accepts a range of exactly 90 days and rejects one day more', async () => {
+      const created = createTestService();
+      subject = created;
+      const from = '2026-08-10T00:00:00.000Z';
+      const post = (to: string): Promise<{ statusCode: number }> =>
+        created.service.app.inject({
+          method: 'POST',
+          url: '/power-by-app',
+          payload: { from, to, sessions: [] },
+        });
+
+      const atCap = await post('2026-11-08T00:00:00.000Z');
+      const overCap = await post('2026-11-09T00:00:00.000Z');
+
+      expect(atCap.statusCode).toBe(HTTP_OK);
+      expect(overCap.statusCode).toBe(HTTP_BAD_REQUEST);
+    });
+
     it.each([
       ['a missing range', { sessions }],
       ['a reversed range', { from: range.to, to: range.from, sessions }],
