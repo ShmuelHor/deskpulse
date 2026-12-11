@@ -3,11 +3,15 @@ import { Outlet, useRouterState } from '@tanstack/react-router';
 
 import type { PageRoute } from '../router/page-route.js';
 import { PageErrorBoundary } from './error-boundaries.js';
+import { useServicesStatus } from './services-status.js';
+import { ShellBanners } from './shell-banners.js';
 import { Sidebar } from './sidebar.js';
 
 interface LayoutProps {
   readonly pages: readonly PageRoute[];
 }
+
+const STALE_OPACITY = 0.55;
 
 /**
  * The app shell: the glass sidebar and the content beside it. The content holds
@@ -16,6 +20,7 @@ interface LayoutProps {
  */
 export function Layout({ pages }: LayoutProps): React.JSX.Element {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { unreachable } = useServicesStatus();
   return (
     <Box
       sx={{
@@ -40,11 +45,13 @@ export function Layout({ pages }: LayoutProps): React.JSX.Element {
           paddingInline: 0.5,
         }}
       >
+        <ShellBanners />
         <Box
           sx={{
             display: 'flex',
             flexDirection: 'column',
             gap: 3.5,
+            opacity: unreachable ? STALE_OPACITY : 1,
           }}
         >
           <PageErrorBoundary resetKey={pathname}>

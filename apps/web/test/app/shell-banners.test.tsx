@@ -1,0 +1,77 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { ShellBanners } from '../../src/app/shell-banners.js';
+import { bundledResources } from '../../src/i18n/bundled.js';
+import { createI18n } from '../../src/i18n/i18n.js';
+import { renderWithTheme } from '../support/render-with-theme.js';
+
+const DATA_TIME_MS = new Date('2026-01-05T14:20:00Z').getTime();
+
+function renderBanners(client: QueryClient): ReturnType<typeof createI18n> {
+  const i18n = createI18n(bundledResources, document.createElement('html'));
+  renderWithTheme(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
+        <ShellBanners />
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+  return i18n;
+}
+
+afterEach(cleanup);
+
+describe('ShellBanners', () => {
+  it('shows nothing while the services answer', () => {
+    renderBanners(new QueryClient());
+
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('appears when a request fails for lack of an answer, and says what data is on screen', async () => {
+    const client = new QueryClient();
+    client.setQueryData(['ok'], 'data', { updatedAt: DATA_TIME_MS });
+    const i18n = renderBanners(client);
+
+    await act(async () => {
+      await client
+        .fetchQuery({
+          queryKey: ['down'],
+          queryFn: () => Promise.reject(new TypeError('Failed to fetch')),
+          retry: false,
+        })
+        .catch(() => undefined);
+    });
+
+    const banner = await screen.findByRole('status');
+    expect(banner.textContent).toContain(i18n.t('offline.title', { ns: 'shell', lng: 'he' }));
+    expect(banner.textContent).toMatch(/\d{1,2}:\d{2}/u);
+  });
+
+  it('retries the failed requests from the button', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    let answering = false;
+    const queryFn = (): Promise<string> =>
+      answering ? Promise.resolve('back') : Promise.reject(new TypeError('Failed to fetch'));
+    const i18n = renderBanners(client);
+    await act(async () => {
+      await client.fetchQuery({ queryKey: ['down'], queryFn, retry: false }).catch(() => undefined);
+    });
+    answering = true;
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: i18n.t('offline.retry', { ns: 'shell', lng: 'he' }),
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(client.getQueryData(['down'])).toBe('back');
+  });
+});

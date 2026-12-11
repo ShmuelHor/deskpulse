@@ -1,0 +1,57 @@
+import type { Query, QueryCache } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef, useSyncExternalStore } from 'react';
+
+import { ApiError } from '../api/client.js';
+
+const SERVER_ERROR = 500;
+
+/** What the shell knows about the gateway's answers. */
+export interface ServicesStatus {
+  /** True while a request failed because the gateway or a service did not answer. */
+  readonly unreachable: boolean;
+  /** When data last arrived (ms since the epoch), or `undefined` if none has. */
+  readonly dataFrom: number | undefined;
+}
+
+const REACHABLE: ServicesStatus = { unreachable: false, dataFrom: undefined };
+
+/** A refused connection, a timeout or a 5xx; a 4xx means the services did answer. */
+export function isUnreachableError(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= SERVER_ERROR;
+}
+
+function failedUnreachable(query: Query): boolean {
+  return query.state.status === 'error' && isUnreachableError(query.state.error);
+}
+
+/** Reads the query cache: is anything failing for lack of an answer, and how old is the freshest data? */
+export function servicesStatusOf(cache: QueryCache): ServicesStatus {
+  const queries = cache.getAll();
+  if (!queries.some(failedUnreachable)) {
+    return REACHABLE;
+  }
+  const updated = queries.map((query) => query.state.dataUpdatedAt).filter((at) => at > 0);
+  return { unreachable: true, dataFrom: updated.length === 0 ? undefined : Math.max(...updated) };
+}
+
+function sameStatus(a: ServicesStatus, b: ServicesStatus): boolean {
+  return a.unreachable === b.unreachable && a.dataFrom === b.dataFrom;
+}
+
+/**
+ * Whether the gateway is answering, derived from the requests the pages already
+ * make, so the shell adds no polling of its own (SPEC §4.1).
+ */
+export function useServicesStatus(): ServicesStatus {
+  const cache = useQueryClient().getQueryCache();
+  const last = useRef<ServicesStatus>(REACHABLE);
+  const getSnapshot = (): ServicesStatus => {
+    const next = servicesStatusOf(cache);
+    if (!sameStatus(last.current, next)) {
+      last.current = next;
+    }
+    return last.current;
+  };
+  return useSyncExternalStore((notify) => cache.subscribe(notify), getSnapshot, getSnapshot);
+}
