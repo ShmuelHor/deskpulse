@@ -137,7 +137,8 @@ const TABLE_ROOM: SizeRequirement = { minW: 3, minH: 3, minCells: 9 };
 /** Views that draw a series need a second cell; the others are one number or a ring. */
 const SERIES_VIEWS: readonly string[] = ['bars', 'line'];
 
-function isOn(options: WidgetOptions, key: string): boolean {
+/** Whether a flag is on. */
+export function isOn(options: WidgetOptions, key: string): boolean {
   return options[key] === true;
 }
 
