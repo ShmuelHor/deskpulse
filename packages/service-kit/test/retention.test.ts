@@ -84,7 +84,10 @@ describe('runRetention', () => {
         batchSize: BATCH,
         targets: [{ table: 'x; drop table y', column: 'ts', retainDays: 1 }],
       }),
-    ).rejects.toThrow('Invalid retention target');
+    ).rejects.toMatchObject({
+      code: 'INVALID_RETENTION_TARGET',
+      name: 'InvalidRetentionTargetError',
+    });
   });
 });
 

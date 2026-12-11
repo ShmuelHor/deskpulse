@@ -1,6 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 import type { Logger } from 'pino';
 
+import { InvalidRetentionTargetError } from './errors.js';
 import type { Job } from './job.js';
 import { msUntilNextRun, retentionCutoff } from './retention-schedule.js';
 
@@ -38,7 +39,7 @@ export async function deleteBatch(
   limit: number,
 ): Promise<number> {
   if (!IDENTIFIER.test(target.table) || !IDENTIFIER.test(target.column)) {
-    throw new Error('Invalid retention target');
+    throw new InvalidRetentionTargetError();
   }
   const table = sql.id(target.table);
   const column = sql.id(target.column);
