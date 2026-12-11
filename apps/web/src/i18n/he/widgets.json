@@ -1,0 +1,103 @@
+{
+  "names": {
+    "cpu": "מעבד",
+    "memory": "זיכרון",
+    "disk": "דיסק",
+    "battery": "סוללה",
+    "network": "רשת",
+    "temperature": "טמפרטורה",
+    "load-today": "עומס היום",
+    "needs-attention": "דורש טיפול",
+    "active-time": "זמן פעיל היום",
+    "focus": "ריכוז",
+    "docker": "Docker",
+    "updates": "עדכונים",
+    "status": "מצב",
+    "week-by-day": "שבוע לפי ימים",
+    "by-app": "לפי אפליקציה",
+    "focus-week": "ריכוז השבוע",
+    "slowdowns-today": "האטות היום",
+    "heat-memory": "חום וזיכרון",
+    "battery-detail": "פירוט סוללה",
+    "power": "צריכת חשמל",
+    "processes": "תהליכים",
+    "disk-space": "מקום בדיסק",
+    "cleanup": "ניקוי",
+    "update-details": "פרטי עדכונים",
+    "startup-apps": "אפליקציות הפעלה",
+    "start-focus": "להתחיל ריכוז",
+    "last-focus": "ריכוז אחרון",
+    "profiles": "פרופילים",
+    "held-alerts": "התראות שחיכו"
+  },
+  "views": {
+    "ring": "טבעת",
+    "bars": "עמודות",
+    "line": "קו",
+    "meter": "פס",
+    "number": "מספר",
+    "waves": "גלים",
+    "hours": "שעות",
+    "days": "ימים",
+    "list": "רשימה"
+  },
+  "sizes": {
+    "small": "קטן",
+    "wide": "רחב",
+    "tall": "גבוה",
+    "large": "גדול",
+    "full": "רוחב מלא"
+  },
+  "options": {
+    "title": "להציג כותרת",
+    "cores": "ליבות",
+    "timeLeft": "זמן שנותר",
+    "uploadLine": "קו העלאה",
+    "fanSpeed": "מהירות מאוורר",
+    "slowdownMarks": "סימון האטות",
+    "appNames": "שמות אפליקציות",
+    "compact": "תצוגה צפופה"
+  },
+  "menu": {
+    "open": "אפשרויות {{name}}",
+    "view": "תצוגה",
+    "size": "גודל",
+    "options": "אפשרויות",
+    "remove": "להסיר את הקובייה",
+    "removeNamed": "להסיר {{name}}",
+    "resize": "שינוי גודל {{name}}"
+  },
+  "edit": {
+    "start": "עריכת הפריסה",
+    "reset": "איפוס לברירת מחדל",
+    "cancel": "ביטול",
+    "add": "הוספה",
+    "done": "סיום",
+    "hint": "גוררים מהנקודות כדי להזיז · גוררים את הפינה כדי לשנות גודל · ⋯ לאפשרויות · במקלדת: חיצים להזזה, Shift + חיצים לגודל, Delete להסרה",
+    "drawerTitle": "קוביות שמתאימות לדף הזה, בלחיצה או בגרירה:",
+    "drawerEmpty": "כל הקוביות כבר על המסך",
+    "addNamed": "להוסיף {{name}}",
+    "empty": "אין קוביות בדף הזה. לוחצים על הוספה כדי להחזיר."
+  },
+  "undo": {
+    "removed": "הקובייה \"{{name}}\" הוסרה",
+    "action": "ביטול"
+  },
+  "messages": {
+    "moved": "{{name}} הוזזה",
+    "resized": "הגודל של {{name}} השתנה",
+    "added": "{{name}} נוספה",
+    "removed": "{{name}} הוסרה",
+    "wontFit": "{{name}}: התוכן לא ייכנס"
+  },
+  "state": {
+    "loading": "{{name}} נטענת",
+    "error": "לא הצלחנו לטעון את {{name}}.",
+    "retry": "לנסות שוב",
+    "layoutError": "לא הצלחנו לטעון את פריסת הדף.",
+    "layoutRetry": "לנסות שוב"
+  },
+  "toast": {
+    "saved": "הפריסה נשמרה"
+  }
+}
