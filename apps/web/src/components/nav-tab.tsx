@@ -16,7 +16,7 @@ const tabSx: SxProps<Theme> = (theme) => ({
   fontWeight: 'fontWeightRegular',
   color: theme.vars.palette.tokens.muted,
   '&[aria-current="page"]': {
-    backgroundColor: theme.vars.palette.tokens.text,
+    backgroundColor: theme.vars.palette.tokens.ink,
     color: theme.vars.palette.tokens.bg,
   },
 });

@@ -1,11 +1,15 @@
+import type { SvgIconComponent } from '@mui/icons-material';
 import type { AnyRoute } from '@tanstack/react-router';
 import { z } from 'zod';
+
+/** Where a page's entry sits in the sidebar. */
+export type NavPlacement = 'main' | 'footer';
 
 /**
  * What every `pages/<name>/route.tsx` exports as `page`. Pages register
  * themselves this way, so adding a page never edits a shared file.
  *
- * The page pattern (copy `pages/today`):
+ * The page pattern (copy `pages/settings`):
  * 1. Create the TanStack route in the page's own file with
  *    `createRoute({ getParentRoute: () => rootRoute, path, component, ... })`.
  *    Params and search are typed per route there: declare search with a Zod
@@ -28,6 +32,10 @@ export interface PageRoute {
    * never linked from the navigation.
    */
   readonly devOnly?: boolean;
+  /** The navigation icon; a page without one is still routed but has no entry in the sidebar. */
+  readonly icon?: SvgIconComponent | undefined;
+  /** `footer` puts the entry at the bottom of the sidebar, under a hairline (Settings). */
+  readonly placement?: NavPlacement;
   /** The page's TanStack route, whose path is `hrefOf(page)`. */
   readonly route: AnyRoute;
 }
@@ -38,11 +46,18 @@ function isRoute(value: unknown): boolean {
   );
 }
 
+/** An MUI icon is a function component or a memo/forwardRef object. */
+function isComponent(value: unknown): boolean {
+  return typeof value === 'function' || (typeof value === 'object' && value !== null);
+}
+
 const PageRouteSchema = z.object({
   path: z.string().regex(/^(\/|[a-z0-9-]+(\/[a-z0-9-]+)*)$/u),
   namespace: z.string().regex(/^[a-z][a-z0-9-]*$/u),
   order: z.number().int(),
   devOnly: z.boolean().default(false),
+  icon: z.custom<SvgIconComponent>(isComponent).optional(),
+  placement: z.enum(['main', 'footer']).default('main'),
   route: z.custom<AnyRoute>(isRoute),
 });
 
@@ -104,7 +119,10 @@ export function servedPages(pages: readonly PageRoute[], dev: boolean): PageRout
   return pages.filter((page) => dev || page.devOnly !== true);
 }
 
-/** The pages linked from the main navigation. Dev-only pages are reached by URL. */
-export function navPages(pages: readonly PageRoute[]): PageRoute[] {
-  return pages.filter((page) => page.devOnly !== true);
+/** The pages linked from the sidebar. Dev-only pages are reached by URL. */
+export function navPages(pages: readonly PageRoute[], placement: NavPlacement): PageRoute[] {
+  return pages.filter(
+    (page) =>
+      page.devOnly !== true && page.icon !== undefined && (page.placement ?? 'main') === placement,
+  );
 }

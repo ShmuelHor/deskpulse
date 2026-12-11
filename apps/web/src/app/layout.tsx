@@ -1,122 +1,57 @@
-import FormControl from '@mui/material/FormControl';
-import InputLabel from '@mui/material/InputLabel';
-import MenuItem from '@mui/material/MenuItem';
-import Select, { type SelectChangeEvent } from '@mui/material/Select';
-import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { useId } from 'react';
-import { useTranslation } from 'react-i18next';
+import Box from '@mui/material/Box';
+import { Outlet, useRouterState } from '@tanstack/react-router';
 
-import { DEFAULT_LANGUAGE, Language } from '../i18n/languages.js';
-import { hrefOf, navPages, type PageRoute } from '../router/page-route.js';
-import { ThemePreference } from '../theme/theme.js';
-import { useTheme } from '../theme/theme-provider.js';
+import type { PageRoute } from '../router/page-route.js';
 import { PageErrorBoundary } from './error-boundaries.js';
+import { Sidebar } from './sidebar.js';
 
 interface LayoutProps {
   readonly pages: readonly PageRoute[];
 }
 
-function NavItem({ page }: { readonly page: PageRoute }): React.JSX.Element {
-  const { t } = useTranslation(page.namespace);
-  return (
-    <li>
-      <Link to={hrefOf(page)} activeOptions={{ exact: true }}>
-        {t('title')}
-      </Link>
-    </li>
-  );
-}
-
-interface ShellSelectProps<T extends string> {
-  readonly label: string;
-  readonly value: T;
-  readonly options: readonly T[];
-  readonly optionLabel: (option: T) => string;
-  /** Receives the raw value MUI reports, so the caller parses it with its schema. */
-  readonly onChange: (value: string) => void;
-}
-
-/** A small labelled MUI select for the shell's header. */
-function ShellSelect<T extends string>({
-  label,
-  value,
-  options,
-  optionLabel,
-  onChange,
-}: ShellSelectProps<T>): React.JSX.Element {
-  const labelId = useId();
-  return (
-    <FormControl size="small">
-      <InputLabel id={labelId}>{label}</InputLabel>
-      <Select
-        labelId={labelId}
-        label={label}
-        value={value}
-        onChange={(event: SelectChangeEvent<T>): void => onChange(event.target.value)}
-      >
-        {options.map((option) => (
-          <MenuItem key={option} value={option}>
-            {optionLabel(option)}
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-  );
-}
-
-function LanguagePicker(): React.JSX.Element {
-  const { t, i18n } = useTranslation();
-  const current = Language.safeParse(i18n.resolvedLanguage);
-  return (
-    <ShellSelect
-      label={t('language.label')}
-      value={current.success ? current.data : DEFAULT_LANGUAGE}
-      options={Language.options}
-      optionLabel={(language): string => t(`language.${language}`)}
-      onChange={(value): void => {
-        void i18n.changeLanguage(Language.parse(value));
-      }}
-    />
-  );
-}
-
-function ThemePicker(): React.JSX.Element {
-  const { t } = useTranslation();
-  const { preference, setPreference } = useTheme();
-  return (
-    <ShellSelect
-      label={t('theme.label')}
-      value={preference}
-      options={ThemePreference.options}
-      optionLabel={(theme): string => t(`theme.${theme}`)}
-      onChange={(value): void => setPreference(ThemePreference.parse(value))}
-    />
-  );
-}
-
-/** The app shell: navigation built from the registered pages (dev-only ones excluded), and the current page. */
+/**
+ * The app shell: the glass sidebar and the content beside it. The content holds
+ * the state banners and the current page; while the services do not answer, the
+ * page is dimmed because what it shows may be old.
+ */
 export function Layout({ pages }: LayoutProps): React.JSX.Element {
-  const { t } = useTranslation();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   return (
-    <>
-      <header>
-        <span>{t('appName')}</span>
-        <nav aria-label={t('nav.label')}>
-          <ul>
-            {navPages(pages).map((page) => (
-              <NavItem key={page.path} page={page} />
-            ))}
-          </ul>
-        </nav>
-        <LanguagePicker />
-        <ThemePicker />
-      </header>
-      <main>
-        <PageErrorBoundary resetKey={pathname}>
-          <Outlet />
-        </PageErrorBoundary>
-      </main>
-    </>
+    <Box
+      sx={{
+        display: 'flex',
+        gap: 4.5,
+        padding: 4.5,
+        boxSizing: 'border-box',
+        blockSize: '100dvh',
+      }}
+    >
+      <Sidebar pages={pages} />
+      <Box
+        component="main"
+        sx={{
+          flexGrow: 1,
+          minInlineSize: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 3.5,
+          overflowY: 'auto',
+          paddingBlock: 1,
+          paddingInline: 0.5,
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 3.5,
+          }}
+        >
+          <PageErrorBoundary resetKey={pathname}>
+            <Outlet />
+          </PageErrorBoundary>
+        </Box>
+      </Box>
+    </Box>
   );
 }

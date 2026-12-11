@@ -24,5 +24,6 @@
     "error": "Something went wrong. Please try again.",
     "errorWithId": "Something went wrong. Request ID: {{requestId}}",
     "degraded": "Some data is unavailable right now. What is shown may be incomplete."
-  }
+  },
+  "loading": "Loading"
 }

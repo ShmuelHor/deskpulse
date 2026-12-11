@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 import { QueryClient, queryOptions } from '@tanstack/react-query';
 import { createRoute } from '@tanstack/react-router';
-import { cleanup, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { i18n } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +12,7 @@ import { createQueryClient } from '../../src/app/query-client.js';
 import { bundledResources } from '../../src/i18n/bundled.js';
 import { createI18n } from '../../src/i18n/i18n.js';
 import { createNotifier } from '../../src/notify/notifier.js';
-import { navPages, type PageRoute } from '../../src/router/page-route.js';
+import type { PageRoute } from '../../src/router/page-route.js';
 import { pageRoutes } from '../../src/router/pages.js';
 import { prefetch } from '../../src/router/prefetch.js';
 import { rootRoute } from '../../src/router/root-route.js';
@@ -92,38 +91,74 @@ describe('app router', () => {
     weekLoader.mockReset();
   });
 
-  it('registers the pages found under src/pages', () => {
-    expect(pageRoutes.map(({ path }) => path)).toContain('/');
+  it('registers the six pages and Settings found under src/pages', () => {
+    expect(pageRoutes.map(({ path }) => path)).toEqual([
+      '/',
+      'time',
+      'performance',
+      'processes',
+      'maintenance',
+      'focus',
+      'settings',
+    ]);
   });
 
-  it('renders the index page inside the shell, in Hebrew and right to left', async () => {
+  it('renders Control at the root inside the shell, in Hebrew and right to left', async () => {
     const instance = renderApp('/');
 
     const heading = await screen.findByRole('heading', { level: 1 });
-    expect(heading.textContent).toBe(instance.t('title', { ns: 'today', lng: 'he' }));
-    expect(screen.getAllByRole('link')).toHaveLength(navPages(pages).length);
+    expect(heading.textContent).toBe(instance.t('title', { ns: 'control', lng: 'he' }));
     expect([root.lang, root.dir]).toEqual(['he', 'rtl']);
   });
 
-  it('flips the layout direction when the language is switched', async () => {
-    const user = userEvent.setup();
+  it('links the six pages in the sidebar and Settings in its footer', async () => {
     const instance = renderApp('/');
 
-    await user.click(await screen.findByRole('combobox', { name: instance.t('language.label') }));
-    await user.click(screen.getByRole('option', { name: instance.t('language.en') }));
-
-    expect([root.lang, root.dir]).toEqual(['en', 'ltr']);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Today');
+    await screen.findByRole('heading', { level: 1 });
+    const links = within(screen.getByRole('navigation', { name: instance.t('nav.label') }))
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(links).toEqual([
+      '/',
+      '/time',
+      '/performance',
+      '/processes',
+      '/maintenance',
+      '/focus',
+      '/settings',
+    ]);
   });
 
-  it('switches the color theme from the shell', async () => {
-    const user = userEvent.setup();
-    const instance = renderApp('/');
+  it('marks the current page in the sidebar', async () => {
+    const instance = renderApp('/time');
 
-    await user.click(await screen.findByRole('combobox', { name: instance.t('theme.label') }));
-    await user.click(screen.getByRole('option', { name: instance.t('theme.dark') }));
+    const link = await screen.findByRole('link', { name: instance.t('title', { ns: 'time' }) });
+    expect(link.getAttribute('aria-current')).toBe('page');
+  });
 
-    expect(root.getAttribute('data-theme')).toBe('dark');
+  it.each([
+    ['/time', 'time'],
+    ['/performance', 'performance'],
+    ['/processes', 'processes'],
+    ['/maintenance', 'maintenance'],
+  ])('shows the placeholder page at %s', async (path, namespace) => {
+    const instance = renderApp(path);
+
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading.textContent).toBe(instance.t('title', { ns: namespace, lng: 'he' }));
+    expect(screen.getByText(instance.t('placeholder', { ns: namespace, lng: 'he' }))).toBeDefined();
+  });
+
+  it.each([
+    ['/today', 'control'],
+    ['/apps', 'processes'],
+    ['/battery', 'performance'],
+    ['/system', 'performance'],
+  ])('sends the old path %s to its new page', async (path, namespace) => {
+    const instance = renderApp(path);
+
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading.textContent).toBe(instance.t('title', { ns: namespace, lng: 'he' }));
   });
 
   it('routes a nested page by its path', async () => {
