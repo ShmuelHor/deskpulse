@@ -112,10 +112,6 @@ function bind(state: State): SystemTransaction {
       }
       return history;
     },
-    pruneBefore: async (cutoffMs): Promise<void> => {
-      state.pressure = state.pressure.filter((sample) => Date.parse(sample.ts) >= cutoffMs);
-      state.snapshots = state.snapshots.filter((snapshot) => snapshot.tsMs >= cutoffMs);
-    },
     openIncidents: async () => state.incidents.filter((incident) => incident.endMs === null),
     saveIncidents: async (incidents) =>
       incidents.map((incident) => {

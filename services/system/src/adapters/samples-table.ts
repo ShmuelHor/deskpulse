@@ -228,12 +228,6 @@ export async function rssHistory(
   return history;
 }
 
-export async function pruneBefore(db: Db, cutoffMs: number): Promise<void> {
-  const cutoff = new Date(cutoffMs);
-  await db.deleteFrom('pressure_samples').where('ts', '<', cutoff).execute();
-  await db.deleteFrom('process_snapshots').where('ts', '<', cutoff).execute();
-}
-
 export async function pressurePoints(
   db: Db,
   startMs: number,

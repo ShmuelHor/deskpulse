@@ -74,6 +74,25 @@ describe('runRetention', () => {
     expect(queries).toHaveLength(FOUR_QUERIES);
   });
 
+  it('stops between batches once asked to, keeping what it already deleted', async () => {
+    const { db, queries } = fakeDb([BATCH, BATCH, BATCH]);
+    const shouldStop = (): boolean => queries.length >= 1;
+
+    const deleted = await runRetention({
+      db,
+      now: NOW,
+      batchSize: BATCH,
+      shouldStop,
+      targets: [
+        { table: 'pressure_samples', column: 'ts', retainDays: RETAIN },
+        { table: 'process_snapshots', column: 'ts', retainDays: RETAIN },
+      ],
+    });
+
+    expect(queries).toHaveLength(1);
+    expect(deleted).toEqual({ pressure_samples: BATCH, process_snapshots: 0 });
+  });
+
   it('rejects a table name that is not a plain identifier', async () => {
     const { db } = fakeDb([]);
 
@@ -84,7 +103,10 @@ describe('runRetention', () => {
         batchSize: BATCH,
         targets: [{ table: 'x; drop table y', column: 'ts', retainDays: 1 }],
       }),
-    ).rejects.toThrow('Invalid retention target');
+    ).rejects.toMatchObject({
+      code: 'INVALID_RETENTION_TARGET',
+      name: 'InvalidRetentionTargetError',
+    });
   });
 });
 
