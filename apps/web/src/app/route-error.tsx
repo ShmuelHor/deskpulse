@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 export function NotFound(): React.JSX.Element {
   const { t } = useTranslation();
   return (
-    <main>
+    <div>
       <Typography variant="h1">{t('error.notFound')}</Typography>
-    </main>
+    </div>
   );
 }
 
@@ -15,8 +15,8 @@ export function NotFound(): React.JSX.Element {
 export function RouteError(): React.JSX.Element {
   const { t } = useTranslation();
   return (
-    <main>
+    <div>
       <Typography variant="h1">{t('error.title')}</Typography>
-    </main>
+    </div>
   );
 }

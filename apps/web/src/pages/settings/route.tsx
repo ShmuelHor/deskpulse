@@ -1,3 +1,4 @@
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import { createRoute } from '@tanstack/react-router';
 
 import type { PageRoute } from '../../router/page-route.js';
@@ -24,5 +25,7 @@ export const page: PageRoute = {
   path: 'settings',
   namespace: 'settings',
   order: 90,
+  icon: SettingsOutlined,
+  placement: 'footer',
   route,
 };
