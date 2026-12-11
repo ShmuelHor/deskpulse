@@ -1,0 +1,103 @@
+{
+  "names": {
+    "cpu": "CPU",
+    "memory": "Memory",
+    "disk": "Disk",
+    "battery": "Battery",
+    "network": "Network",
+    "temperature": "Temperature",
+    "load-today": "Load today",
+    "needs-attention": "Needs attention",
+    "active-time": "Active time today",
+    "focus": "Focus",
+    "docker": "Docker",
+    "updates": "Updates",
+    "status": "Status",
+    "week-by-day": "Week by day",
+    "by-app": "By app",
+    "focus-week": "Focus this week",
+    "slowdowns-today": "Slowdowns today",
+    "heat-memory": "Heat and memory",
+    "battery-detail": "Battery detail",
+    "power": "Power",
+    "processes": "Processes",
+    "disk-space": "Disk space",
+    "cleanup": "Cleanup",
+    "update-details": "Update details",
+    "startup-apps": "Startup apps",
+    "start-focus": "Start focus",
+    "last-focus": "Last focus",
+    "profiles": "Profiles",
+    "held-alerts": "Alerts that waited"
+  },
+  "views": {
+    "ring": "Ring",
+    "bars": "Bars",
+    "line": "Line",
+    "meter": "Meter",
+    "number": "Number",
+    "waves": "Waves",
+    "hours": "Hours",
+    "days": "Days",
+    "list": "List"
+  },
+  "sizes": {
+    "small": "Small",
+    "wide": "Wide",
+    "tall": "Tall",
+    "large": "Large",
+    "full": "Full width"
+  },
+  "options": {
+    "title": "Show the title",
+    "cores": "CPU cores",
+    "timeLeft": "Time left",
+    "uploadLine": "Upload line",
+    "fanSpeed": "Fan speed",
+    "slowdownMarks": "Slowdown marks",
+    "appNames": "App names",
+    "compact": "Compact view"
+  },
+  "menu": {
+    "open": "Options for {{name}}",
+    "view": "View",
+    "size": "Size",
+    "options": "Options",
+    "remove": "Remove tile",
+    "removeNamed": "Remove {{name}}",
+    "resize": "Resize {{name}}"
+  },
+  "edit": {
+    "start": "Edit layout",
+    "reset": "Reset to default",
+    "cancel": "Cancel",
+    "add": "Add",
+    "done": "Done",
+    "hint": "Drag the dots to move · drag the corner to resize · ⋯ for options · keyboard: arrows to move, Shift + arrows to resize, Delete to remove",
+    "drawerTitle": "Tiles that fit this page, click or drag:",
+    "drawerEmpty": "Every tile is already on the page",
+    "addNamed": "Add {{name}}",
+    "empty": "No tiles on this page. Choose Add to bring some back."
+  },
+  "undo": {
+    "removed": "{{name}} was removed",
+    "action": "Undo"
+  },
+  "messages": {
+    "moved": "{{name}} moved",
+    "resized": "{{name}} resized",
+    "added": "{{name}} added",
+    "removed": "{{name}} removed",
+    "wontFit": "{{name}}: the content won't fit"
+  },
+  "state": {
+    "loading": "Loading {{name}}",
+    "error": "{{name}} could not be loaded.",
+    "retry": "Try again",
+    "layoutError": "The page layout could not be loaded.",
+    "layoutRetry": "Try again"
+  },
+  "toast": {
+    "saved": "Layout saved"
+  }
+}
