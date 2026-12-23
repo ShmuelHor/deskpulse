@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 const BOX = 100;
 const STROKE = 9;
 /** A longer number, such as `12,000%`, is set smaller so it stays inside the ring. */
-const LONG_VALUE_LENGTH = 4;
+const LONG_VALUE_LENGTH = 3;
 const RADIUS = (BOX - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
