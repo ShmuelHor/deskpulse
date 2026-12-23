@@ -17,12 +17,6 @@ import type { IncidentChange } from '../domain/incident.js';
 import { LEAK_WINDOW_MS, type LeakCandidate, trackLeaks } from '../domain/memory-leak.js';
 import { processKey, type SystemStore, type SystemTransaction } from './store.js';
 
-const MS_PER_DAY = 86_400_000;
-const RETENTION_DAYS = 7;
-
-/** Pressure samples and process snapshots are kept for 7 days (SPEC §5 system). */
-export const RETENTION_MS = RETENTION_DAYS * MS_PER_DAY;
-
 /** Applies the pressure and thermal samples to every condition track. */
 async function trackConditions(
   tx: SystemTransaction,
@@ -91,13 +85,10 @@ async function trackMemoryLeaks(
 /**
  * Records one batch in one transaction: stores the samples, opens, extends
  * and closes incidents with their culprits, and returns an alert for each
- * incident it opened. `nowMs` only decides what is old enough to prune.
+ * incident it opened.
+ * Pruning is the nightly retention job's, not this transaction's.
  */
-export function recordSamples(
-  store: SystemStore,
-  batch: SampleBatch,
-  nowMs: number,
-): Promise<SampleResult> {
+export function recordSamples(store: SystemStore, batch: SampleBatch): Promise<SampleResult> {
   return store.transaction(async (tx) => {
     const tracks = await tx.lockTracks();
     const fresh = freshSamples(batch.samples, await tx.recordedUntil());
@@ -121,7 +112,6 @@ export function recordSamples(
         await tx.setRecordedUntil(kind, mark);
       }
     }
-    await tx.pruneBefore(nowMs - RETENTION_MS);
 
     const alerts = changes.flatMap((change, index): Alert[] => {
       const incident = saved[index];

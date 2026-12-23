@@ -56,3 +56,19 @@ describe('derived tokens', () => {
     }
   });
 });
+
+describe('derived tokens', () => {
+  it.each([
+    'text',
+    'surface',
+    'accentBg',
+    'ok',
+    'catWork',
+    'catComms',
+    'catFun',
+    'catOther',
+    'catIdle',
+  ])('no longer carries the deprecated %s alias', (alias) => {
+    expect(Object.keys(tokensFor('stone-mustard', 'light'))).not.toContain(alias);
+  });
+});

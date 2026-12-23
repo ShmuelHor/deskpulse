@@ -1,6 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 import type { Logger } from 'pino';
 
+import { InvalidRetentionTargetError } from './errors.js';
 import type { Job } from './job.js';
 import { msUntilNextRun, retentionCutoff } from './retention-schedule.js';
 
@@ -38,7 +39,7 @@ export async function deleteBatch(
   limit: number,
 ): Promise<number> {
   if (!IDENTIFIER.test(target.table) || !IDENTIFIER.test(target.column)) {
-    throw new Error('Invalid retention target');
+    throw new InvalidRetentionTargetError();
   }
   const table = sql.id(target.table);
   const column = sql.id(target.column);
@@ -50,15 +51,20 @@ export async function deleteBatch(
   return Number(result.numAffectedRows ?? 0);
 }
 
-/** Deletes everything past retention, one bounded batch at a time. Returns rows deleted per table. */
+/** Deletes everything past retention, one bounded batch at a time, until `shouldStop` says so. Returns rows deleted per table. */
 export async function runRetention(
-  options: Required<Pick<RetentionOptions, 'db' | 'targets' | 'batchSize'>> & { now: Date },
+  options: Required<Pick<RetentionOptions, 'db' | 'targets' | 'batchSize'>> & {
+    now: Date;
+    /** Checked before every batch, so a shutdown never waits for a long catch-up. */
+    shouldStop?: () => boolean;
+  },
 ): Promise<Record<string, number>> {
+  const shouldStop = options.shouldStop ?? ((): boolean => false);
   const deleted: Record<string, number> = {};
   for (const target of options.targets) {
     const cutoff = retentionCutoff(options.now, target.retainDays);
     let total = 0;
-    for (;;) {
+    while (!shouldStop()) {
       const count = await deleteBatch(options.db, target, cutoff, options.batchSize);
       total += count;
       if (count < options.batchSize) {
@@ -89,6 +95,7 @@ export function createRetentionJob(options: RetentionOptions): Job {
         targets: options.targets,
         batchSize,
         now: now(),
+        shouldStop: () => stopped,
       });
       const total = Object.values(deleted).reduce((sum, count) => sum + count, 0);
       options.log.info({ deleted: total, tables: deleted }, 'Retention finished');

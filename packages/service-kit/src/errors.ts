@@ -5,6 +5,7 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'UNAUTHORIZED'
+  | 'INVALID_RETENTION_TARGET'
   | 'INTERNAL';
 
 export const HTTP_BAD_REQUEST = 400;
@@ -62,6 +63,13 @@ export class UnauthorizedError extends AppError {
 export class BadRequestError extends AppError {
   constructor(statusCode: number) {
     super('BAD_REQUEST', statusCode, 'Bad request');
+  }
+}
+
+/** A retention target whose table or column is not a plain identifier: a programming error, never user input. */
+export class InvalidRetentionTargetError extends AppError {
+  constructor() {
+    super('INVALID_RETENTION_TARGET', HTTP_INTERNAL, 'Invalid retention target');
   }
 }
 

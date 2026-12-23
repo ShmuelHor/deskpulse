@@ -9,20 +9,20 @@ export interface SwitchProps {
   readonly disabled?: boolean;
 }
 
-/** A `--surface` knob on a `--line` track that turns `--ok` when on. */
+/** A knob on a `line` track that turns the accent when on. */
 const switchSx: SxProps<Theme> = (theme) => ({
-  [`& .${switchClasses.thumb}`]: { backgroundColor: theme.vars.palette.tokens.surface },
+  [`& .${switchClasses.thumb}`]: { backgroundColor: theme.vars.palette.tokens.knob },
   [`& .${switchClasses.track}`]: {
     backgroundColor: theme.vars.palette.tokens.line,
     opacity: 1,
   },
   [`& .${switchClasses.switchBase}.${switchClasses.checked} + .${switchClasses.track}`]: {
-    backgroundColor: theme.vars.palette.tokens.ok,
+    backgroundColor: theme.vars.palette.tokens.accent,
     opacity: 1,
   },
 });
 
-/** An on/off switch. Its track turns `--ok` when on (DESIGN.md rule 3). */
+/** An on/off switch. Its track turns the accent when on. */
 export function Switch({
   checked,
   onChange,

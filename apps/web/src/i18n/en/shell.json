@@ -1,0 +1,10 @@
+{
+  "expand": "Expand menu",
+  "collapse": "Collapse menu",
+  "offline": {
+    "title": "The background services aren't responding.",
+    "text": "Showing data from {{time}}.",
+    "textNoData": "There is no data to show yet.",
+    "retry": "Retry now"
+  }
+}

@@ -1,3 +1,4 @@
+import BuildOutlined from '@mui/icons-material/BuildOutlined';
 import { createRootRoute, createRoute } from '@tanstack/react-router';
 import { describe, expect, it } from 'vitest';
 
@@ -10,6 +11,7 @@ import {
 } from '../../src/router/page-route.js';
 
 const FRACTIONAL = 1.5;
+const THIRD = 3;
 const root = createRootRoute();
 const page = (path: string, order: number): { page: PageRoute } => ({
   page: {
@@ -24,7 +26,7 @@ describe('collectPageRoutes', () => {
   it('returns the pages sorted by order', () => {
     const routes = collectPageRoutes({
       './pages/week/route.tsx': page('week', 2),
-      './pages/today/route.tsx': page('/', 1),
+      './pages/control/route.tsx': page('/', 1),
     });
 
     expect(routes.map(({ path }) => path)).toEqual(['/', 'week']);
@@ -91,7 +93,35 @@ describe('servedPages', () => {
 });
 
 describe('navPages', () => {
+  const withIcon = (route: PageRoute, placement?: 'main' | 'footer'): PageRoute => ({
+    ...route,
+    icon: BuildOutlined,
+    ...(placement === undefined ? {} : { placement }),
+  });
+
   it('never links dev-only pages from the navigation', () => {
-    expect(navPages([regular, devTool])).toEqual([regular]);
+    expect(navPages([withIcon(regular), withIcon(devTool)], 'main')).toEqual([withIcon(regular)]);
+  });
+
+  it('lists only pages that have an icon', () => {
+    expect(navPages([regular], 'main')).toEqual([]);
+  });
+
+  it('splits the main entries from the footer ones', () => {
+    const settings = withIcon(page('settings', THIRD).page, 'footer');
+    const week = withIcon(regular);
+
+    expect([navPages([week, settings], 'main'), navPages([week, settings], 'footer')]).toEqual([
+      [week],
+      [settings],
+    ]);
+  });
+
+  it('rejects an icon that is not a component', () => {
+    const bad = { page: { ...page('a', 1).page, icon: 'build' } };
+
+    expect(() => collectPageRoutes({ './pages/a/route.tsx': bad })).toThrow(
+      './pages/a/route.tsx must export a valid `page`',
+    );
   });
 });

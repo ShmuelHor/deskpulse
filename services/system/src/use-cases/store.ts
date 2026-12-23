@@ -44,8 +44,6 @@ export interface SystemTransaction {
     startMs: number,
     endMs: number,
   ) => Promise<Map<string, RssPoint[]>>;
-  /** Drops pressure samples and process snapshots older than `cutoffMs`. */
-  readonly pruneBefore: (cutoffMs: number) => Promise<void>;
 
   readonly openIncidents: () => Promise<StoredIncident[]>;
   /** Inserts incidents without an id and updates the others, in order. */
