@@ -193,4 +193,28 @@ describe('createRetentionJob', () => {
 
     expect(queries).toHaveLength(0);
   });
+
+  it('issues no further batch when stopped during one', async () => {
+    const { db, queries } = fakeDb([BATCH, BATCH, BATCH]);
+    const { logger } = recordingLogger();
+    let stopping: Promise<void> | undefined;
+    const job = createRetentionJob({
+      db,
+      log: logger,
+      targets,
+      batchSize: BATCH,
+    });
+    const query = queries.push.bind(queries);
+    // Stop while the first batch is in flight.
+    queries.push = (recorded): number => {
+      stopping = job.stop();
+      return query(recorded);
+    };
+
+    job.start();
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    await stopping;
+
+    expect(queries).toHaveLength(1);
+  });
 });
