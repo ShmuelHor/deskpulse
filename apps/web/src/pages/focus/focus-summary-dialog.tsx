@@ -22,11 +22,40 @@ const RING_PX = 80;
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1_000;
 
-/** A length of time as minutes and seconds, "50:00". */
+const MINUTES_PER_HOUR = 60;
+/** From here on minutes and seconds no longer fit the ring. */
+const LONG_MINUTES = 100;
+
+/** A length of time as "50:00", or as hours and minutes ("2:05") when it is long. */
 function clock(ms: number, language: string): string {
-  const seconds = Math.round(ms / MS_PER_SECOND);
+  const total = Math.round(ms / MS_PER_SECOND);
   const two = new Intl.NumberFormat(language, { minimumIntegerDigits: 2, useGrouping: false });
-  return `${two.format(Math.floor(seconds / SECONDS_PER_MINUTE))}:${two.format(seconds % SECONDS_PER_MINUTE)}`;
+  const minutes = Math.floor(total / SECONDS_PER_MINUTE);
+  if (minutes >= LONG_MINUTES) {
+    const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+    return `${hours}:${two.format(minutes % MINUTES_PER_HOUR)}`;
+  }
+  return `${two.format(minutes)}:${two.format(total % SECONDS_PER_MINUTE)}`;
+}
+
+/** The ring with the time in it. */
+function Ring({ time }: { readonly time: string }): React.JSX.Element {
+  return (
+    <Box aria-hidden sx={{ position: 'relative', flexShrink: 0, lineHeight: 0 }}>
+      <CircularProgress variant="determinate" value={100} size={RING_PX} />
+      <Box
+        sx={{
+          position: 'absolute',
+          inset: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Typography variant="number">{time}</Typography>
+      </Box>
+    </Box>
+  );
 }
 
 interface FocusSummaryDialogProps {
@@ -49,31 +78,29 @@ export function FocusSummaryDialog({
 }: FocusSummaryDialogProps): React.JSX.Element {
   const { t, i18n } = useTranslation('focus');
   const titleId = useId();
+  const headerId = useId();
   const number = new Intl.NumberFormat(i18n.language);
-  const ran = session.endedAt - Date.parse(session.startedAt);
-  const minutes = number.format(Math.max(1, Math.round(ran / MS_PER_MINUTE)));
+  const ran =
+    session.endedAt === undefined ? undefined : session.endedAt - Date.parse(session.startedAt);
+  const title =
+    ran === undefined
+      ? t('summary.titleUnknown')
+      : t('summary.title', {
+          minutes: number.format(Math.max(1, Math.round(ran / MS_PER_MINUTE))),
+        });
   const muted = profile === undefined ? [] : mutedByProfile(profile, knownApps);
 
   return (
     <Dialog open onClose={onDone} fullWidth maxWidth="xs" aria-labelledby={titleId}>
-      <DialogTitle component="div" sx={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <Box aria-hidden sx={{ position: 'relative', flexShrink: 0, lineHeight: 0 }}>
-          <CircularProgress variant="determinate" value={100} size={RING_PX} />
-          <Box
-            sx={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Typography variant="number">{clock(ran, i18n.language)}</Typography>
-          </Box>
-        </Box>
+      <DialogTitle
+        id={headerId}
+        component="div"
+        sx={{ display: 'flex', alignItems: 'center', gap: 4 }}
+      >
+        {ran === undefined ? null : <Ring time={clock(ran, i18n.language)} />}
         <Box sx={{ minInlineSize: 0 }}>
           <Typography id={titleId} variant="number" component="h2">
-            {t('summary.title', { minutes })}
+            {title}
           </Typography>
           {muted.length === 0 ? null : (
             <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>

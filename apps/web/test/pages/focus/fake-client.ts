@@ -18,7 +18,9 @@ export function fakeClient(overrides: Record<string, unknown> = {}): {
     ...overrides,
   };
   const request = vi.fn((name: string) => {
-    const answer = answers[name];
+    const value = answers[name];
+    // A function is a reply with a side effect, or one that changes over time.
+    const answer: unknown = typeof value === 'function' ? value() : value;
     return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
   });
   return {

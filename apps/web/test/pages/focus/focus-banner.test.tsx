@@ -10,6 +10,9 @@ import { fakeClient, INACTIVE } from './fake-client.js';
 import { renderFocus } from './render-focus.js';
 
 const SLOW_TIMEOUT_MS = 30_000;
+const MINUTE_MS = 60_000;
+/** Longer than the query client's stale time, so a window focus reads again. */
+const STALE_MS = 31_000;
 /** 30 minutes before the fixture session ends. */
 const NOW = new Date('2026-11-08T10:30:00.000Z');
 const HALF_HOUR_MS = 1_800_000;
@@ -60,7 +63,7 @@ describe('FocusBanner', { timeout: SLOW_TIMEOUT_MS }, () => {
     renderFocus(<FocusBanner client={client} />);
 
     const banner = await screen.findByRole('status');
-    await waitFor(() => expect(banner.textContent).toContain('Profile Deep work.'));
+    await waitFor(() => expect(banner.textContent).toContain('Profile \u2068Deep work\u2069.'));
     expect(banner.textContent).toContain('30 min left');
     const calls = request.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS / 2));
@@ -76,8 +79,10 @@ describe('FocusBanner', { timeout: SLOW_TIMEOUT_MS }, () => {
     });
     renderFocus(<FocusBanner client={client} />);
     const stop = await screen.findByRole('button', { name: 'Stop focus' });
-    answer('focusStop', responseFixtures.focusStop);
-    answer('focusState', INACTIVE);
+    answer('focusStop', () => {
+      answer('focusState', INACTIVE);
+      return responseFixtures.focusStop;
+    });
 
     await userEvent.click(stop);
 
@@ -96,10 +101,11 @@ describe('FocusBanner', { timeout: SLOW_TIMEOUT_MS }, () => {
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('focusQueue', undefined, expect.anything()),
     );
-    answer('focusState', INACTIVE);
     answer('focusQueue', { items: [] });
-
-    await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS + GRACE_MS));
+    // The service still calls it running just before the end.
+    await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS - GRACE_MS));
+    answer('focusState', INACTIVE);
+    await act(() => vi.advanceTimersByTimeAsync(2 * GRACE_MS));
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('60 minutes of focus');
@@ -110,7 +116,10 @@ describe('FocusBanner', { timeout: SLOW_TIMEOUT_MS }, () => {
     const { client, answer, request } = fakeClient({ focusState: activeState() });
     renderFocus(<FocusBanner client={client} />);
     const stop = await screen.findByRole('button', { name: 'Stop focus' });
-    answer('focusState', INACTIVE);
+    answer('focusStop', () => {
+      answer('focusState', INACTIVE);
+      return responseFixtures.focusStop;
+    });
     await userEvent.click(stop);
 
     await userEvent.click(await screen.findByRole('button', { name: '25 more minutes' }));
@@ -121,5 +130,52 @@ describe('FocusBanner', { timeout: SLOW_TIMEOUT_MS }, () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('gives no length for a session that was stopped somewhere else', async () => {
+    const { client, answer } = fakeClient({ focusState: activeState() });
+    renderFocus(<FocusBanner client={client} />);
+    await screen.findByRole('status');
+    answer('focusState', INACTIVE);
+
+    await act(() => vi.advanceTimersByTimeAsync(STALE_MS));
+    act(() => void window.dispatchEvent(new Event('focus')));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Focus ended' });
+    expect(dialog.textContent).not.toMatch(/minutes of focus|\d\d:\d\d(?! [AP]M)/u);
+  });
+
+  it('ends the session after the computer slept past the end time', async () => {
+    const { client, answer } = fakeClient({ focusState: activeState() });
+    renderFocus(<FocusBanner client={client} />);
+    await screen.findByRole('status');
+    answer('focusState', INACTIVE);
+
+    // Timers stand still while suspended: only the clock moves.
+    vi.setSystemTime(new Date('2026-11-08T11:20:00.000Z'));
+    await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+
+    expect(await screen.findByRole('dialog', { name: 'Focus ended' })).toBeTruthy();
+    expect(screen.queryByText(/min left/u)).toBeNull();
+  });
+
+  it('ends on time when the read fails, and reads again until it is answered', async () => {
+    const { client, answer, request } = fakeClient({ focusState: activeState() });
+    renderFocus(<FocusBanner client={client} />);
+    await screen.findByRole('status');
+    await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS - MINUTE_MS));
+    answer('focusState', () => {
+      throw new Error('down');
+    });
+
+    await act(() => vi.advanceTimersByTimeAsync(2 * MINUTE_MS));
+
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.queryByText(/min left/u)).toBeNull();
+    answer('focusState', INACTIVE);
+    await act(() => vi.advanceTimersByTimeAsync(2 * MINUTE_MS));
+    const reads = request.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS));
+    expect(request.mock.calls).toHaveLength(reads);
   });
 });

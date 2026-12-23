@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { GatewayClient } from '../../api/gateway.js';
 import { StateBanner } from '../../app/state-banner.js';
-import { appNames, mutedByProfile } from './app-names.js';
+import { appNames, isolated, mutedByProfile } from './app-names.js';
 import { EXTRA_MINUTES, FocusSummaryDialog } from './focus-summary-dialog.js';
 import { useFocusMutations } from './mutations.js';
 import { focusStateQuery, knownAppsQuery, profilesQuery } from './queries.js';
@@ -36,7 +36,7 @@ export function FocusBanner({
   const profile = profileOf(active?.profileId);
   const muted = profile === undefined ? [] : mutedByProfile(profile, knownApps);
   const text = [
-    profile === undefined ? undefined : t('bannerProfile', { name: profile.name }),
+    profile === undefined ? undefined : t('bannerProfile', { name: isolated(profile.name) }),
     muted.length === 0
       ? undefined
       : t('bannerMuted', { apps: appNames(muted, knownApps, i18n.language) }),
@@ -46,7 +46,7 @@ export function FocusBanner({
 
   return (
     <>
-      {active === undefined ? null : (
+      {active === undefined || minutes === 0 ? null : (
         <StateBanner
           tone="focus"
           icon={<DarkModeOutlined fontSize="inherit" />}

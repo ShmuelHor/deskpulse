@@ -6,22 +6,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GatewayClient } from '../../api/gateway.js';
 import { mergeAlerts } from './held-alerts.js';
 import { alertQueueQuery, sessionAlertsQuery } from './queries.js';
+import { sessionEndKey } from './session-end.js';
+import { useSessionExpiry } from './use-session-expiry.js';
 
 export type RunningSession = Extract<FocusState, { active: true }>;
 
 export interface EndedSession {
   readonly profileId: string;
   readonly startedAt: string;
-  readonly endedAt: number;
+  /** Absent when the web cannot know it: the session was stopped somewhere else. */
+  readonly endedAt: number | undefined;
   readonly alerts: readonly QueuedAlert[];
 }
 
-/** How long after the end time the state is read again, so the service has passed it too. */
-const END_GRACE_MS = 1_000;
-
 /**
- * Watches the running session: reads the state once when its end time passes, and reports the
- * session when it is over, however it ended. Switching profiles is not an end.
+ * Watches the running session and reports it when it is over, however it ended. Switching profiles is not an end.
  */
 export function useEndedSession(
   client: GatewayClient,
@@ -31,7 +30,7 @@ export function useEndedSession(
   const running = useRef<RunningSession | undefined>(undefined);
   const [ended, setEnded] = useState<EndedSession | undefined>(undefined);
   const active = state?.active === true ? state : undefined;
-  const endsAt = active?.endsAt;
+  const expired = useSessionExpiry(state);
 
   useQuery({
     ...sessionAlertsQuery(client, active?.startedAt ?? ''),
@@ -39,22 +38,13 @@ export function useEndedSession(
   });
 
   useEffect(() => {
-    if (endsAt === undefined) {
-      return;
-    }
-    const delay = Math.max(0, Date.parse(endsAt) - Date.now()) + END_GRACE_MS;
-    const timer = setTimeout(
-      () => void queryClient.invalidateQueries({ queryKey: ['focusState'] }),
-      delay,
-    );
-    return (): void => clearTimeout(timer);
-  }, [endsAt, queryClient]);
-
-  useEffect(() => {
     if (state === undefined) {
       return;
     }
     if (state.active) {
+      if (state.startedAt === expired.current) {
+        return;
+      }
       running.current = state;
       setEnded(undefined);
       return;
@@ -64,8 +54,8 @@ export function useEndedSession(
       return;
     }
     running.current = undefined;
-    const endedAt = Math.min(Date.now(), Date.parse(session.endsAt));
     const { profileId, startedAt } = session;
+    const endedAt = queryClient.getQueryData<number>(sessionEndKey(startedAt));
     const key = sessionAlertsQuery(client, startedAt).queryKey;
     // The queue may still hold what arrived since the last read, if nothing closed it yet.
     void queryClient
@@ -79,7 +69,7 @@ export function useEndedSession(
         );
         setEnded({ profileId, startedAt, endedAt, alerts });
       });
-  }, [state, client, queryClient]);
+  }, [state, client, queryClient, expired]);
 
   const dismiss = useCallback((): void => setEnded(undefined), []);
   return { ended, dismiss };

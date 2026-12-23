@@ -2,7 +2,8 @@ import type { FocusChange, FocusStart, Profile, ProfileInput } from '@deskpulse/
 import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import type { GatewayClient } from '../../api/gateway.js';
-import { sessionAlertsQuery } from './queries.js';
+import { focusStateQuery, sessionAlertsQuery } from './queries.js';
+import { noteSessionEnd } from './session-end.js';
 
 /** Starting or stopping focus changes the state and what is queued. */
 const FOCUS_QUERIES = ['focusState', 'focusQueue'] as const;
@@ -38,7 +39,15 @@ export function useFocusMutations(client: GatewayClient): FocusMutations {
       // Stopping empties the queue, so the summary reads it first. A failed read does not
       // block the stop.
       await queryClient.prefetchQuery({ ...sessionAlertsQuery(client, startedAt), staleTime: 0 });
-      return client.request('focusStop');
+      // Only a session that is still running ends now; it may have been stopped elsewhere.
+      const before = await queryClient
+        .fetchQuery({ ...focusStateQuery(client), staleTime: 0 })
+        .catch(() => undefined);
+      const change = await client.request('focusStop');
+      if (before?.active === true && before.startedAt === startedAt) {
+        noteSessionEnd(queryClient, startedAt, Date.now());
+      }
+      return change;
     },
     meta: { successMessage: 'focus:toast.stopped' },
     onSuccess: refresh(FOCUS_QUERIES),
