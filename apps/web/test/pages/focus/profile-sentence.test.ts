@@ -46,7 +46,7 @@ function phrases(language: 'he' | 'en'): { nothing: string; fresh: string[]; exc
       t('profiles.mutesNew'),
       t('profiles.mutesAppsAndNew', { apps: '|' }).split('|')[1] ?? '',
     ],
-    except: t('profiles.except', { what: '', apps: '|' }).replace('|', '').trim(),
+    except: t('profiles.except', { what: '', apps: '' }).trim(),
   };
 }
 
