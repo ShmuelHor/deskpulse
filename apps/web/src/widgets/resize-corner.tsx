@@ -7,22 +7,24 @@ const CORNER_INSET = 6;
 const CORNER_SIZE = 16;
 const CORNER_LINE = '2px';
 
-const cornerSx: SxProps<Theme> = (theme) => ({
-  position: 'absolute',
-  insetBlockEnd: CORNER_INSET,
-  insetInlineEnd: CORNER_INSET,
-  width: CORNER_SIZE,
-  height: CORNER_SIZE,
-  // The right-to-left style plugin mirrors this to the other diagonal.
-  cursor: 'nwse-resize',
-  borderBlockEnd: `${CORNER_LINE} solid ${theme.vars.palette.tokens.accent}`,
-  borderInlineEnd: `${CORNER_LINE} solid ${theme.vars.palette.tokens.accent}`,
-  borderEndEndRadius: 4,
-  touchAction: 'none',
-});
+function cornerSx(rtl: boolean): SxProps<Theme> {
+  return (theme) => ({
+    position: 'absolute',
+    insetBlockEnd: CORNER_INSET,
+    insetInlineEnd: CORNER_INSET,
+    width: CORNER_SIZE,
+    height: CORNER_SIZE,
+    cursor: rtl ? 'nesw-resize' : 'nwse-resize',
+    borderBlockEnd: `${CORNER_LINE} solid ${theme.vars.palette.tokens.accent}`,
+    borderInlineEnd: `${CORNER_LINE} solid ${theme.vars.palette.tokens.accent}`,
+    borderEndEndRadius: 4,
+    touchAction: 'none',
+  });
+}
 
 export interface ResizeCornerProps extends HTMLAttributes<HTMLSpanElement> {
   readonly axis: ResizeHandleAxis;
+  readonly rtl: boolean;
   readonly innerRef: Ref<HTMLElement>;
 }
 
@@ -33,6 +35,7 @@ export interface ResizeCornerProps extends HTMLAttributes<HTMLSpanElement> {
  */
 export function ResizeCorner({
   axis,
+  rtl,
   innerRef,
   ...handlers
 }: ResizeCornerProps): React.JSX.Element {
@@ -43,7 +46,7 @@ export function ResizeCorner({
       className={`react-resizable-handle react-resizable-handle-${axis}`}
       ref={innerRef}
       data-axis={axis}
-      sx={cornerSx}
+      sx={cornerSx(rtl)}
     />
   );
 }

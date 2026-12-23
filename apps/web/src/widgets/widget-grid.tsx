@@ -30,6 +30,10 @@ import type { WidgetSource } from './widget-types.js';
 const ROW_HEIGHT_PX = 150;
 const GAP_PX = 14;
 const UNDO_MS = 5000;
+// The library positions items from the physical top-left and only writes a translate, so the
+// layout is left to right in every language and each item gets the page's direction back.
+// Inline styles, because the right-to-left style plugin would flip `direction` in `sx`.
+const LAYOUT_STYLE = { direction: 'ltr' } as const;
 const DRAG_THRESHOLD_PX = 4;
 const CHROME_SELECTOR = 'button, input, [role="dialog"]';
 const LOADING: WidgetSource = { status: 'loading' };
@@ -43,38 +47,45 @@ interface OpenMenu {
   readonly anchor: HTMLElement;
 }
 
-const gridSx: SxProps<Theme> = (theme) => {
-  const { flip } = theme.motionTokens.duration;
-  const move = `${flip}ms ${theme.motionTokens.easing}`;
-  return {
-    position: 'relative',
-    // The library positions items from the physical top-left and only writes a translate, so
-    // the layout itself is left to right in every language; each item gets the page's back.
-    '& > .react-grid-layout': { position: 'relative', direction: 'ltr' },
-    '& > .react-grid-layout > .react-grid-item': {
-      direction: theme.direction,
-      transition: `transform ${move}, width ${move}, height ${move}`,
-      [theme.motionTokens.reducedMotion]: { transition: 'none' },
-      // Nested so it outranks the transition above: a held tile must follow the pointer.
-      '&.react-draggable-dragging, &.resizing': {
-        transition: 'none',
-        zIndex: 2,
-        boxShadow: theme.elevation.dragged,
-        borderRadius: `${theme.radii.tile}px`,
+function gridSx(editing: boolean): SxProps<Theme> {
+  return (theme) => {
+    const { flip } = theme.motionTokens.duration;
+    const move = `${flip}ms ${theme.motionTokens.easing}`;
+    return {
+      position: 'relative',
+      '& > .react-grid-layout': { position: 'relative' },
+      '& > .react-grid-layout > .react-grid-item': {
+        transition: `transform ${move}, width ${move}, height ${move}`,
+        [theme.motionTokens.reducedMotion]: { transition: 'none' },
+        // Nested so it outranks the transition above: a held tile must follow the pointer.
+        '&.react-draggable-dragging, &.resizing': {
+          transition: 'none',
+          zIndex: 2,
+          boxShadow: theme.elevation.dragged,
+          borderRadius: `${theme.radii.tile}px`,
+        },
       },
-    },
-    '& .react-grid-placeholder': {
-      backgroundColor: theme.vars.palette.tokens.accentSoft,
-      borderRadius: `${theme.radii.tile}px`,
-      zIndex: 1,
-    },
+      '& .react-grid-placeholder': {
+        backgroundColor: theme.vars.palette.tokens.accentSoft,
+        borderRadius: `${theme.radii.tile}px`,
+        zIndex: 1,
+      },
+      // The glass of a tile lets the guides behind it through, so in edit mode it gets a
+      // solid backing.
+      ...(editing && {
+        '& > .react-grid-layout > .react-grid-item:not(.react-grid-placeholder)': {
+          backgroundColor: theme.vars.palette.tokens.bg,
+          borderRadius: `${theme.radii.tile}px`,
+        },
+      }),
+    };
   };
-};
+}
 
 const hiddenSx = {
   position: 'absolute',
-  width: 1,
-  height: 1,
+  width: '1px',
+  height: '1px',
   overflow: 'hidden',
   clipPath: 'inset(50%)',
   whiteSpace: 'nowrap',
@@ -144,10 +155,10 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
       enabled: interactive,
       handles: [handle],
       handleComponent: (axis: ResizeHandleAxis, ref: React.Ref<HTMLElement>): ReactNode => (
-        <ResizeCorner axis={axis} innerRef={ref} />
+        <ResizeCorner axis={axis} rtl={rtl} innerRef={ref} />
       ),
     }),
-    [interactive, handle],
+    [interactive, handle, rtl],
   );
 
   const dropConfig = useMemo(
@@ -206,7 +217,7 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
         <Typography variant="small">{t('edit.empty')}</Typography>
       )}
       {/* Always mounted: the width is measured on this element, whatever it shows. */}
-      <Box ref={containerRef} sx={gridSx}>
+      <Box ref={containerRef} sx={gridSx(interactive)}>
         {interactive && (
           <GridGuides
             columns={columns}
@@ -226,6 +237,7 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
           <GridLayout
             key={revision}
             className="react-grid-layout"
+            style={LAYOUT_STYLE}
             width={width}
             layout={layout}
             gridConfig={gridConfig}
@@ -255,7 +267,7 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
             }}
           >
             {placed.map(({ widget, w, h }) => (
-              <Box key={widget.id}>
+              <Box key={widget.id} style={{ direction: rtl ? 'rtl' : 'ltr' }}>
                 <WidgetTile
                   widget={widget}
                   size={{ w, h }}
