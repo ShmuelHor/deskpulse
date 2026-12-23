@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPool } from '@deskpulse/service-kit/database';
@@ -15,11 +15,16 @@ import { MIGRATIONS_DIR } from '../../src/core/database.js';
 import { createSettingsStore, DEFAULT_SETTINGS } from '../../src/core/settings-store.js';
 
 const STARTUP_TIMEOUT_MS = 240_000;
+const PAUSE_MIGRATION = '1762588800003_add-tracking-paused-setting.sql';
 const EARLIER_MIGRATIONS = [
   '1762588800000_create-settings.sql',
   '1762588800001_drop-store-titles-setting.sql',
 ];
-const { palette: _palette, ...SETTINGS_BEFORE_PALETTE } = {
+const {
+  palette: _palette,
+  trackingPaused: _trackingPaused,
+  ...SETTINGS_BEFORE_PALETTE
+} = {
   ...DEFAULT_SETTINGS,
   language: 'en',
   theme: 'dark',
@@ -81,8 +86,42 @@ describe.skipIf(!available)('gateway migration for the palette', () => {
       expect(await store.read()).toEqual({
         ...SETTINGS_BEFORE_PALETTE,
         palette: DEFAULT_PALETTE,
+        trackingPaused: false,
       });
       expect(await store.readLayout('control')).toBeNull();
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('turns tracking on for a row saved before the pause, and never undoes a saved pause', async () => {
+    if (postgres === undefined) {
+      throw new Error('The database did not start');
+    }
+    const pool = createPool(
+      {
+        host: postgres.host,
+        port: postgres.port,
+        database: 'postgres',
+        user: 'gateway',
+        schema: 'gateway',
+        password: postgres.passwords.gateway,
+      },
+      'gateway-migration-test-3',
+    );
+    try {
+      const file = await readFile(join(MIGRATIONS_DIR, PAUSE_MIGRATION), 'utf8');
+      const up = file.split('-- Down Migration')[0] ?? '';
+      const store = createSettingsStore(pool);
+      await pool.query("UPDATE settings SET value = value - 'trackingPaused'");
+      await expect(store.read()).rejects.toThrow();
+
+      await pool.query(up);
+      expect((await store.read()).trackingPaused).toBe(false);
+
+      await pool.query(`UPDATE settings SET value = value || '{"trackingPaused":true}'::jsonb`);
+      await pool.query(up);
+      expect((await store.read()).trackingPaused).toBe(true);
     } finally {
       await pool.end();
     }

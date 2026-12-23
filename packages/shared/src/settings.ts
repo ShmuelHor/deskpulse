@@ -30,6 +30,8 @@ export const Settings = z.strictObject({
   language: Language,
   theme: Theme,
   palette: PaletteId,
+  /** The user paused tracking: the agent collects and buffers nothing (SPEC §4.4). */
+  trackingPaused: z.boolean(),
   privacy: z.strictObject({
     /** Apps that are not tracked at all. */
     excludedApps: z.array(AppId).max(LIMITS.listSize),
