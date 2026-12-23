@@ -183,8 +183,14 @@ export function Sidebar({ pages }: SidebarProps): React.JSX.Element {
   const { t: shell } = useTranslation('shell');
   const small = useIsSmallWindow();
   const placement = useTowardContent();
-  const [choice, setChoice] = useState<{ readonly small: boolean; readonly collapsed: boolean }>();
-  const collapsed = choice !== undefined && choice.small === small ? choice.collapsed : small;
+  const [choice, setChoice] = useState<boolean>();
+  const [seenSmall, setSeenSmall] = useState(small);
+  if (seenSmall !== small) {
+    // Crossing the breakpoint drops the choice, so the new size starts at its default.
+    setSeenSmall(small);
+    setChoice(undefined);
+  }
+  const collapsed = choice ?? small;
   const toggleLabel = collapsed ? shell('expand') : shell('collapse');
   // Chevron pointing to where the sidebar will move: toward the content to open, away to close.
   const ToggleIcon = collapsed ? ChevronRightRounded : ChevronLeftRounded;
@@ -199,7 +205,7 @@ export function Sidebar({ pages }: SidebarProps): React.JSX.Element {
           <ButtonBase
             aria-label={toggleLabel}
             aria-expanded={!collapsed}
-            onClick={(): void => setChoice({ small, collapsed: !collapsed })}
+            onClick={(): void => setChoice(!collapsed)}
             sx={(theme: Theme): CSSObject => toggleStyle(theme, collapsed)}
           >
             <ToggleIcon fontSize="small" />

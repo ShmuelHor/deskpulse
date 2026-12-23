@@ -17,20 +17,33 @@ const WIDE_PX = 1440;
 const SMALL_PX = 900;
 const client = { request: () => new Promise(() => undefined) } as unknown as GatewayClient;
 
-/** happy-dom has no layout, so the window width is whatever the test says it is. */
-function setWindowWidth(width: number): void {
+/**
+ * happy-dom has no layout, so the window width is whatever the test says it is.
+ * The returned function resizes the window and tells the media query listeners.
+ */
+function setWindowWidth(initial: number): (width: number) => void {
+  let width = initial;
+  const listeners = new Set<() => void>();
   vi.stubGlobal(
     'matchMedia',
     (query: string): MediaQueryList =>
       ({
-        matches: width < SMALL_WINDOW_PX && query.includes('max-width'),
+        get matches(): boolean {
+          return width < SMALL_WINDOW_PX && query.includes('max-width');
+        },
         media: query,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
+        addListener: (listener: () => void) => listeners.add(listener),
+        removeListener: (listener: () => void) => listeners.delete(listener),
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
       }) as unknown as MediaQueryList,
   );
+  return (next: number): void => {
+    width = next;
+    for (const listener of listeners) {
+      listener();
+    }
+  };
 }
 
 function renderApp(path = '/'): i18n {
@@ -86,6 +99,26 @@ describe('sidebar', () => {
 
     await user.click(screen.getByRole('button', { name: instance.t('expand', { ns: 'shell' }) }));
     expect(screen.getByText('Desk')).toBeDefined();
+  });
+
+  it('keeps the choice made with the toggle until the window crosses 1100px', async () => {
+    const resize = setWindowWidth(WIDE_PX);
+    const user = userEvent.setup();
+    const instance = renderApp();
+    const name = (key: 'collapse' | 'expand'): string => instance.t(key, { ns: 'shell' });
+    await user.click(await screen.findByRole('button', { name: name('collapse') }));
+
+    act(() => resize(SMALL_WINDOW_PX));
+    expect(screen.getByRole('button', { name: name('expand') })).toBeDefined();
+
+    act(() => resize(SMALL_PX));
+    await user.click(screen.getByRole('button', { name: name('expand') }));
+    expect(screen.getByText('Desk')).toBeDefined();
+
+    act(() => resize(WIDE_PX));
+    expect(screen.getByRole('button', { name: name('collapse') })).toBeDefined();
+    act(() => resize(SMALL_PX));
+    expect(screen.getByRole('button', { name: name('expand') })).toBeDefined();
   });
 
   it('shows the page name in a tooltip on an icon of the rail', async () => {
