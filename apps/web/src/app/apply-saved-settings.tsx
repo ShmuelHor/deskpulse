@@ -13,7 +13,7 @@ interface ApplySavedSettingsProps {
 /**
  * Applies the saved language and theme once, when the settings first load. If
  * the gateway is down nothing happens and the defaults stay. Later changes are
- * the user's own (the shell pickers or the Settings page), so they are never
+ * the user's own, made on the Settings page, so they are never
  * overwritten by a refetch.
  */
 export function ApplySavedSettings({ client }: ApplySavedSettingsProps): null {
