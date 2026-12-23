@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: 'he',
   theme: 'system',
   palette: DEFAULT_PALETTE,
+  trackingPaused: false,
   privacy: { excludedApps: [] },
   thresholds: DEFAULT_THRESHOLDS,
   systemApps: [],

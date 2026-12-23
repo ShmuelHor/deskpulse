@@ -88,6 +88,7 @@ export const settingsFixture: Settings = {
   language: 'he',
   theme: 'system',
   palette: 'stone-mustard',
+  trackingPaused: false,
   privacy: { excludedApps: ['keepassxc'] },
   thresholds: { memory: 10, cpu: 40, io: 30 },
   systemApps: ['org.gnome.Settings'],

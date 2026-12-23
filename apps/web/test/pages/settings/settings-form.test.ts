@@ -15,6 +15,12 @@ describe('SettingsForm', () => {
     expect(SettingsForm.parse(form)).toEqual(settingsFixture);
   });
 
+  it('keeps a tracking pause, so saving the form never resumes it', () => {
+    const paused = { ...settingsFixture, trackingPaused: true };
+
+    expect(SettingsForm.parse(settingsToForm(paused)).trackingPaused).toBe(true);
+  });
+
   it('reads app lists separated by lines and commas', () => {
     const form = { ...settingsToForm(settingsFixture), excludedApps: 'a, b\nc\n\n' };
 

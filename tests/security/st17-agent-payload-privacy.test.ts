@@ -252,6 +252,7 @@ describe.skipIf(!available)('ST17 stored title setting is removed', () => {
         Settings.parse({
           ...rest,
           palette: DEFAULT_PALETTE,
+          trackingPaused: false,
           privacy: { excludedApps: privacy.excludedApps },
         }),
       );

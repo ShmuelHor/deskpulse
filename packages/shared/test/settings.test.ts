@@ -5,6 +5,7 @@ const settings = {
   language: 'he',
   theme: 'system',
   palette: 'stone-mustard',
+  trackingPaused: false,
   privacy: { excludedApps: ['keepassxc'] },
   thresholds: { memory: 10, cpu: 40, io: 30 },
   systemApps: ['org.gnome.Settings'],
@@ -34,6 +35,13 @@ describe('Settings', () => {
     }
     expect(Settings.safeParse({ ...settings, palette: 'neon' }).success).toBe(false);
     expect(PaletteId.options).toContain(DEFAULT_PALETTE);
+  });
+
+  it('requires the tracking pause, as a boolean', () => {
+    const { trackingPaused: _trackingPaused, ...withoutPause } = settings;
+    expect(Settings.safeParse(withoutPause).success).toBe(false);
+    expect(Settings.safeParse({ ...settings, trackingPaused: true }).success).toBe(true);
+    expect(Settings.safeParse({ ...settings, trackingPaused: 'yes' }).success).toBe(false);
   });
 
   it('requires a palette', () => {
