@@ -1,71 +1,46 @@
-import Alert from '@mui/material/Alert';
-import Skeleton from '@mui/material/Skeleton';
-import Stack from '@mui/material/Stack';
+import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { GatewayClient } from '../../api/gateway.js';
-import { AlertCenter } from './alert-center.js';
-import { FocusCard } from './focus-card.js';
-import { KnownApps } from './known-apps.js';
+import { useWidgetGrid } from '../../widgets/use-widget-grid.js';
+import { WidgetEditControls } from '../../widgets/widget-edit-controls.js';
+import { WidgetGrid } from '../../widgets/widget-grid.js';
 import { useFocusMutations } from './mutations.js';
-import { newAppIds } from './profile-form.js';
-import { ProfilesSection } from './profiles-section.js';
-import { alertQueueQuery, focusStateQuery, knownAppsQuery, profilesQuery } from './queries.js';
-import { Section } from './section.js';
+import { ProfileDialogs, type ProfileTask } from './profile-dialogs.js';
+import { useFocusWidgets } from './use-focus-widgets.js';
 
 interface FocusPageProps {
   /** The router context's gateway client; tests inject a fake. */
   readonly client: GatewayClient;
-  /** The moment the time left is counted from. The route passes the current time; tests pin it. */
-  readonly now?: Date;
 }
 
-const SKELETON_HEIGHT = 120;
-
-/** Focus mode: start and stop it, choose what it mutes, and see which alerts it held back. */
-export function FocusPage({ client, now }: FocusPageProps): React.JSX.Element {
+/** Focus mode: start it, choose what it mutes, and see which alerts it held back. */
+export function FocusPage({ client }: FocusPageProps): React.JSX.Element {
   const { t } = useTranslation('focus');
-  const state = useQuery(focusStateQuery(client));
-  const profiles = useQuery(profilesQuery(client));
-  const knownApps = useQuery(knownAppsQuery(client));
-  const queue = useQuery(alertQueueQuery(client));
   const mutations = useFocusMutations(client);
-
-  const profileItems = profiles.data?.items ?? [];
-  const knownItems = knownApps.data?.items ?? [];
+  const [task, setTask] = useState<ProfileTask | undefined>(undefined);
+  const { sources, profiles, knownApps } = useFocusWidgets(client, mutations, setTask);
+  const grid = useWidgetGrid({ page: 'focus', client, sources });
 
   return (
-    <Stack spacing={6}>
-      <Typography variant="h1">{t('title')}</Typography>
-
-      {state.isError ? <Alert severity="error">{t('errors.state')}</Alert> : null}
-      {state.isPending ? <Skeleton aria-busy variant="rounded" height={SKELETON_HEIGHT} /> : null}
-      {state.data === undefined ? null : (
-        <FocusCard
-          state={state.data}
-          profiles={profileItems}
-          now={now ?? new Date()}
-          busy={mutations.startFocus.isPending || mutations.stopFocus.isPending}
-          onStart={(body): void => mutations.startFocus.mutate(body)}
-          onStop={(): void => mutations.stopFocus.mutate()}
-        />
-      )}
-
-      <ProfilesSection profiles={profiles} knownApps={knownItems} mutations={mutations} />
-
-      <Section title={t('apps.title')}>
-        {knownApps.isError ? <Alert severity="error">{t('errors.apps')}</Alert> : null}
-        {knownApps.data === undefined ? null : (
-          <KnownApps apps={knownItems} fresh={newAppIds(knownItems, profileItems)} />
-        )}
-      </Section>
-
-      <Section title={t('queue.title')}>
-        {queue.isError ? <Alert severity="error">{t('errors.queue')}</Alert> : null}
-        {queue.data === undefined ? null : <AlertCenter items={queue.data.items} />}
-      </Section>
-    </Stack>
+    <>
+      <Box
+        component="header"
+        sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}
+      >
+        <Typography variant="h1">{t('title')}</Typography>
+        <WidgetEditControls grid={grid} />
+      </Box>
+      <WidgetGrid grid={grid} />
+      <ProfileDialogs
+        task={task}
+        profiles={profiles}
+        knownApps={knownApps}
+        mutations={mutations}
+        onChange={setTask}
+      />
+    </>
   );
 }

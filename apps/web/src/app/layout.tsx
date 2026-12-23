@@ -1,6 +1,8 @@
 import Box from '@mui/material/Box';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 
+import type { GatewayClient } from '../api/gateway.js';
+import { FocusBanner } from '../pages/focus/focus-banner.js';
 import type { PageRoute } from '../router/page-route.js';
 import { PageErrorBoundary } from './error-boundaries.js';
 import { useServicesStatus } from './services-status.js';
@@ -9,6 +11,7 @@ import { Sidebar } from './sidebar.js';
 
 interface LayoutProps {
   readonly pages: readonly PageRoute[];
+  readonly client: GatewayClient;
 }
 
 const STALE_OPACITY = 0.55;
@@ -18,7 +21,7 @@ const STALE_OPACITY = 0.55;
  * the state banners and the current page; while the services do not answer, the
  * page is dimmed because what it shows may be old.
  */
-export function Layout({ pages }: LayoutProps): React.JSX.Element {
+export function Layout({ pages, client }: LayoutProps): React.JSX.Element {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { unreachable } = useServicesStatus();
   return (
@@ -46,6 +49,7 @@ export function Layout({ pages }: LayoutProps): React.JSX.Element {
         }}
       >
         <ShellBanners />
+        <FocusBanner client={client} />
         <Box
           sx={{
             display: 'flex',

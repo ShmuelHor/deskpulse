@@ -33,10 +33,17 @@ export const StartForm = z
   });
 export type StartFormInput = z.input<typeof StartForm>;
 
-/** A first session of 25 minutes with the default profile. */
+const SHORT_MINUTES = 25;
+const DEFAULT_MINUTES = 50;
+const LONG_MINUTES = 90;
+
+/** The durations offered as one click (design canvas). */
+export const DURATION_PRESETS = [SHORT_MINUTES, DEFAULT_MINUTES, LONG_MINUTES] as const;
+
+/** A first session of 50 minutes with the default profile. */
 export const NEW_START_FORM: StartFormInput = {
   profileId: '',
   mode: 'minutes',
-  minutes: 25,
+  minutes: DEFAULT_MINUTES,
   until: '',
 };

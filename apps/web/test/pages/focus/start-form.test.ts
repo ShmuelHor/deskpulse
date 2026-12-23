@@ -6,7 +6,7 @@ const PROFILE_ID = '3f8a3c1e-6a43-4a43-9f0c-6a1d8a0e8a10';
 
 describe('StartForm', () => {
   it('starts a duration with the default profile', () => {
-    expect(StartForm.parse(NEW_START_FORM)).toEqual({ minutes: 25 });
+    expect(StartForm.parse(NEW_START_FORM)).toEqual({ minutes: 50 });
   });
 
   it('starts until a time with the chosen profile', () => {

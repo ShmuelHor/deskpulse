@@ -14,8 +14,8 @@ export interface RouterContext {
 }
 
 function RootComponent(): React.JSX.Element {
-  const { pages } = rootRoute.useRouteContext();
-  return <Layout pages={pages} />;
+  const { pages, client } = rootRoute.useRouteContext();
+  return <Layout pages={pages} client={client} />;
 }
 
 /**

@@ -1,54 +1,48 @@
 {
-  "title": "Focus mode",
-  "banner": "Focus mode · {{minutes}} min left",
-  "inactive": "Focus mode is off. Start it to mute notifications from the apps in a profile.",
+  "title": "Focus",
+  "banner": "Focus is on · {{minutes}} min left",
   "active": {
     "profile": "Profile: {{name}}"
   },
   "stop": "Stop focus",
   "newTag": "New",
-  "yes": "Yes",
-  "no": "No",
   "edit": "Edit",
   "delete": "Delete",
   "start": {
-    "profile": "Profile",
-    "defaultProfile": "Default profile",
-    "mode": "Length",
-    "minutes": "Minutes",
+    "duration": "For how long",
+    "preset": "{{minutes}} min",
+    "untilChoice": "Until…",
     "until": "Until",
-    "submit": "Start focus"
+    "profile": "Profile",
+    "submit": "Start focus",
+    "submitMinutes": "Start · {{minutes}} min",
+    "submitUntil": "Start · until {{until}}"
   },
   "profiles": {
-    "title": "Profiles",
-    "add": "Add profile",
+    "add": "New profile",
     "label": "Focus profiles",
     "empty": "No profiles yet. Add one to choose which apps focus mode mutes.",
-    "none": "None",
-    "columns": {
-      "name": "Name",
-      "muted": "Muted apps",
-      "exceptions": "Exceptions",
-      "muteNewApps": "Mute new apps",
-      "actions": "Actions"
-    }
-  },
-  "apps": {
-    "title": "Apps on this computer",
-    "label": "Apps found on this computer",
-    "empty": "No apps found yet. The agent lists them once it is running."
+    "editNamed": "Edit {{name}}",
+    "mutesApps": "mutes {{apps}}",
+    "mutesAppsAndNew": "mutes {{apps}}, and newly installed apps",
+    "mutesNew": "mutes newly installed apps",
+    "mutesNothing": "mutes nothing yet",
+    "except": "{{what}}, except {{apps}}"
   },
   "queue": {
-    "title": "Held alerts",
     "label": "Alerts held back during focus",
-    "empty": "No alerts were held back."
+    "empty": "Nothing is waiting. Alerts held back during focus show here."
   },
   "dialog": {
     "create": "Add profile",
-    "edit": "Edit profile"
+    "edit": "Edit profile",
+    "name": "Name",
+    "muted": "Muted apps",
+    "exceptions": "Exceptions",
+    "muteNewApps": "Mute new apps"
   },
   "deleteDialog": {
-    "title": "Delete this profile?",
+    "title": "Delete {{name}}?",
     "body": "Focus mode no longer uses it. Apps stay as they are.",
     "confirm": "Delete profile"
   },
@@ -58,12 +52,6 @@
     "invalidName": "Enter a name of 1 to 128 characters.",
     "invalidMinutes": "Enter a whole number of minutes from 1 to 720.",
     "invalidUntil": "Choose a time of day."
-  },
-  "errors": {
-    "state": "Focus state could not be loaded.",
-    "profiles": "Profiles could not be loaded.",
-    "apps": "Apps could not be loaded.",
-    "queue": "Held alerts could not be loaded."
   },
   "toast": {
     "started": "Focus mode started",
@@ -101,5 +89,16 @@
       "title": "Possible memory leak",
       "body": "{{comm}} grows by {{mbPerHour}} MB per hour."
     }
+  },
+  "bannerProfile": "Profile {{name}}.",
+  "bannerMuted": "Muted: {{apps}}.",
+  "running": "{{minutes}} min left",
+  "summary": {
+    "title": "{{minutes}} minutes of focus",
+    "restored": "Notifications are back on for {{apps}}.",
+    "waited": "What waited for you",
+    "more": "{{minutes}} more minutes",
+    "done": "Done",
+    "titleUnknown": "Focus ended"
   }
 }

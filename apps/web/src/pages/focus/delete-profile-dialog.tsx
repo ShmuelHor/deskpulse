@@ -6,8 +6,10 @@ import DialogTitle from '@mui/material/DialogTitle';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '../../components/button.js';
+import { isolated } from './app-names.js';
 
 interface DeleteProfileDialogProps {
+  readonly name: string;
   readonly deleting: boolean;
   readonly onConfirm: () => void;
   readonly onClose: () => void;
@@ -15,6 +17,7 @@ interface DeleteProfileDialogProps {
 
 /** Asks before a profile is deleted. */
 export function DeleteProfileDialog({
+  name,
   deleting,
   onConfirm,
   onClose,
@@ -22,7 +25,9 @@ export function DeleteProfileDialog({
   const { t } = useTranslation('focus');
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>{t('deleteDialog.title')}</DialogTitle>
+      <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
+        {t('deleteDialog.title', { name: isolated(name) })}
+      </DialogTitle>
       <DialogContent>
         <DialogContentText>{t('deleteDialog.body')}</DialogContentText>
       </DialogContent>
