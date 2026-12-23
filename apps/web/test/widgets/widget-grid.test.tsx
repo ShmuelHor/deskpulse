@@ -3,7 +3,7 @@
 
 import type { Layout } from '@deskpulse/shared/layouts/layout';
 import type { WidgetId } from '@deskpulse/shared/layouts/widget-catalog';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
@@ -51,6 +51,7 @@ function readySources(ids: readonly WidgetId[]): WidgetSources {
 
 interface Harness {
   readonly request: ReturnType<typeof vi.fn>;
+  readonly queryClient: QueryClient;
 }
 
 function Page({
@@ -100,11 +101,12 @@ function render(
     return Promise.resolve(undefined);
   });
   const client = { request } as unknown as GatewayClient;
+  const queryClient = createQueryClient(fakeNotifier());
   const i18n = createI18n(bundledResources, document.createElement('html'));
   void i18n.changeLanguage(language);
   renderWithTheme(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={createQueryClient(fakeNotifier())}>
+      <QueryClientProvider client={queryClient}>
         <Page
           client={client}
           sources={sources}
@@ -114,7 +116,7 @@ function render(
     </I18nextProvider>,
     language,
   );
-  return { request };
+  return { request, queryClient };
 }
 
 function saveBody(request: ReturnType<typeof vi.fn>): Layout | undefined {
@@ -229,16 +231,34 @@ describe('WidgetGrid reading', () => {
     expect(retry).toHaveBeenCalledOnce();
   });
 
-  it('offers a retry when the layout itself cannot be loaded', async () => {
-    render({ saved: new Error('down') });
+  it('brings the grid back with a retry when the layout cannot be loaded', async () => {
+    const { request } = render({ saved: new Error('down') });
+    const failure = await screen.findByText(
+      'The page layout could not be loaded.',
+      {},
+      { timeout: RETRY_TIMEOUT_MS },
+    );
+    const container = failure.closest('[role="alert"]')?.parentElement;
+    request.mockImplementation(() => Promise.resolve(null));
 
-    expect(
-      await screen.findByText(
-        'The page layout could not be loaded.',
-        {},
-        { timeout: RETRY_TIMEOUT_MS },
-      ),
-    ).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('body cpu ring 1x1')).toBeTruthy();
+    // The same element stays measured, so the grid does not come back with no width.
+    expect(container?.contains(tile('CPU'))).toBe(true);
+  });
+
+  it('keeps the grid and the draft when a background refetch fails', async () => {
+    const { request, queryClient } = render();
+    const user = await editMode();
+    await user.click(screen.getByRole('button', { name: 'Remove Memory' }));
+    request.mockImplementation(() => Promise.reject(new Error('down')));
+
+    await queryClient.refetchQueries();
+
+    expect(screen.queryByText('The page layout could not be loaded.')).toBeNull();
+    expect(titles()).toContain('CPU');
+    expect(titles()).not.toContain('Memory');
   });
 
   it('draws a layout with a gap as the model places it', async () => {
@@ -301,6 +321,35 @@ describe('WidgetGrid editing', () => {
 
     expect(titles()).toContain('Memory');
     expect(request.mock.calls.map(([name]) => name)).not.toContain('saveLayout');
+  });
+
+  it('keeps the draft and edit mode when the save fails', async () => {
+    const { request } = render();
+    const user = await editMode();
+    await user.click(screen.getByRole('button', { name: 'Remove Memory' }));
+    request.mockImplementation(() => Promise.reject(new Error('down')));
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() => expect(saveBody(request)).toBeDefined());
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(titles()).not.toContain('Memory');
+  });
+
+  it('takes no changes while the save is under way', async () => {
+    const { request } = render();
+    const user = await editMode();
+    await user.click(screen.getByRole('button', { name: 'Remove Memory' }));
+    request.mockImplementation(() => new Promise(() => undefined));
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+
+    for (const name of ['Reset to default', 'Cancel', 'Add', 'Done']) {
+      expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
+    }
+    expect(tile('CPU').closest('[inert]')).toBeTruthy();
+    fireEvent.keyDown(tile('CPU'), { key: 'Delete' });
+    expect(titles()).toContain('CPU');
   });
 
   it('does not save when nothing changed', async () => {

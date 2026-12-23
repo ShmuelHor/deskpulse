@@ -160,17 +160,6 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
     [interactive],
   );
 
-  if (grid.loadState === 'error') {
-    return (
-      <Alert
-        severity="warning"
-        action={<Button onClick={grid.retryLoad}>{t('state.layoutRetry')}</Button>}
-      >
-        {t('state.layoutError')}
-      </Alert>
-    );
-  }
-
   const finishResize = (item: LayoutItem | null): void => {
     resizing.current = false;
     setSizing(undefined);
@@ -189,7 +178,8 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
   const menuWidget = widgets.find((widget) => widget.id === menu?.id);
 
   return (
-    <Box>
+    // While saving, a change would be lost, so nothing in the grid takes input.
+    <Box inert={grid.saving}>
       {editing && (
         <Typography
           variant="small"
@@ -213,63 +203,75 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
       {widgets.length === 0 && grid.loadState === 'ready' && (
         <Typography variant="small">{t('edit.empty')}</Typography>
       )}
+      {/* Always mounted: the width is measured on this element, whatever it shows. */}
       <Box ref={containerRef} sx={gridSx}>
-        <GridLayout
-          key={revision}
-          className="react-grid-layout"
-          width={width}
-          layout={layout}
-          gridConfig={gridConfig}
-          dragConfig={dragConfig}
-          resizeConfig={resizeConfig}
-          dropConfig={dropConfig}
-          compactor={compactor}
-          onDragStop={(items): void => grid.commitOrder(items.map((item) => item.i))}
-          onResizeStart={(): void => {
-            resizing.current = true;
-          }}
-          onResize={(_items, _before, item): void => {
-            const id = item === null ? undefined : widgetIdOf(item.i);
-            setSizing(item === null || id === undefined ? undefined : { id, w: item.w, h: item.h });
-          }}
-          onResizeStop={(_items, _before, item): void => finishResize(item)}
-          onDrop={(items, item): void => {
-            const id = dropping.current;
-            dropping.current = undefined;
-            if (id !== undefined && item !== undefined) {
-              // The compactor keeps the items in reading order, the dropped one included.
-              const after = items[items.findIndex((other) => other.i === item.i) + 1];
-              grid.add(id, after === undefined ? undefined : widgetIdOf(after.i));
-            }
-          }}
-        >
-          {placed.map(({ widget, w, h }) => (
-            <Box key={widget.id}>
-              <WidgetTile
-                widget={widget}
-                size={{ w, h }}
-                source={
-                  grid.loadState === 'loading' ? LOADING : (grid.sources[widget.id] ?? LOADING)
-                }
-                editing={interactive}
-                rtl={rtl}
-                sizing={sizing?.id === widget.id ? sizing : undefined}
-                menuOpen={menu?.id === widget.id}
-                onCommand={(command, tile): void => {
-                  if (command.type === 'menu') {
-                    setMenu({ id: widget.id, anchor: tile });
-                  } else if (command.type === 'close') {
-                    setMenu(undefined);
-                  } else {
-                    grid.runKey(widget.id, command);
+        {grid.loadState === 'error' ? (
+          <Alert
+            severity="warning"
+            action={<Button onClick={grid.retryLoad}>{t('state.layoutRetry')}</Button>}
+          >
+            {t('state.layoutError')}
+          </Alert>
+        ) : (
+          <GridLayout
+            key={revision}
+            className="react-grid-layout"
+            width={width}
+            layout={layout}
+            gridConfig={gridConfig}
+            dragConfig={dragConfig}
+            resizeConfig={resizeConfig}
+            dropConfig={dropConfig}
+            compactor={compactor}
+            onDragStop={(items): void => grid.commitOrder(items.map((item) => item.i))}
+            onResizeStart={(): void => {
+              resizing.current = true;
+            }}
+            onResize={(_items, _before, item): void => {
+              const id = item === null ? undefined : widgetIdOf(item.i);
+              setSizing(
+                item === null || id === undefined ? undefined : { id, w: item.w, h: item.h },
+              );
+            }}
+            onResizeStop={(_items, _before, item): void => finishResize(item)}
+            onDrop={(items, item): void => {
+              const id = dropping.current;
+              dropping.current = undefined;
+              if (id !== undefined && item !== undefined) {
+                // The compactor keeps the items in reading order, the dropped one included.
+                const after = items[items.findIndex((other) => other.i === item.i) + 1];
+                grid.add(id, after === undefined ? undefined : widgetIdOf(after.i));
+              }
+            }}
+          >
+            {placed.map(({ widget, w, h }) => (
+              <Box key={widget.id}>
+                <WidgetTile
+                  widget={widget}
+                  size={{ w, h }}
+                  source={
+                    grid.loadState === 'loading' ? LOADING : (grid.sources[widget.id] ?? LOADING)
                   }
-                }}
-                onMenu={(anchor): void => setMenu({ id: widget.id, anchor })}
-                onRemove={(): void => grid.remove(widget.id)}
-              />
-            </Box>
-          ))}
-        </GridLayout>
+                  editing={interactive}
+                  rtl={rtl}
+                  sizing={sizing?.id === widget.id ? sizing : undefined}
+                  menuOpen={menu?.id === widget.id}
+                  onCommand={(command, tile): void => {
+                    if (command.type === 'menu') {
+                      setMenu({ id: widget.id, anchor: tile });
+                    } else if (command.type === 'close') {
+                      setMenu(undefined);
+                    } else {
+                      grid.runKey(widget.id, command);
+                    }
+                  }}
+                  onMenu={(anchor): void => setMenu({ id: widget.id, anchor })}
+                  onRemove={(): void => grid.remove(widget.id)}
+                />
+              </Box>
+            ))}
+          </GridLayout>
+        )}
       </Box>
       {menu !== undefined && menuWidget !== undefined && (
         <WidgetMenu

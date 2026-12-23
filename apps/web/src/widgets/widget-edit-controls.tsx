@@ -29,9 +29,18 @@ export function WidgetEditControls({
   }
   return (
     <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-      <Button onClick={grid.reset}>{t('edit.reset')}</Button>
-      <Button onClick={grid.cancel}>{t('edit.cancel')}</Button>
-      <Button startIcon={<AddIcon />} aria-expanded={grid.drawerOpen} onClick={grid.toggleDrawer}>
+      <Button disabled={grid.saving} onClick={grid.reset}>
+        {t('edit.reset')}
+      </Button>
+      <Button disabled={grid.saving} onClick={grid.cancel}>
+        {t('edit.cancel')}
+      </Button>
+      <Button
+        startIcon={<AddIcon />}
+        aria-expanded={grid.drawerOpen}
+        disabled={grid.saving}
+        onClick={grid.toggleDrawer}
+      >
         {t('edit.add')}
       </Button>
       <Button variant="primary" disabled={grid.saving} onClick={grid.done}>

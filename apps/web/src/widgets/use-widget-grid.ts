@@ -135,9 +135,13 @@ export function useWidgetGrid({
 
   const change = useCallback(
     (update: (current: readonly LayoutWidget[]) => LayoutWidget[]): void => {
+      // What changed during a save would be dropped when it succeeds.
+      if (save.isPending) {
+        return;
+      }
       setDraft((current) => (current === undefined ? current : update(current)));
     },
-    [],
+    [save.isPending],
   );
 
   const startEdit = useCallback((): void => {
@@ -224,7 +228,7 @@ export function useWidgetGrid({
     sources,
     columns,
     rtl,
-    loadState: loadStateOf(saved.status),
+    loadState: loadStateOf(saved),
     retryLoad: (): void => void saved.refetch(),
     editing,
     saving: save.isPending,
@@ -235,7 +239,11 @@ export function useWidgetGrid({
     message,
     startEdit,
     done,
-    cancel: leave,
+    cancel: (): void => {
+      if (!save.isPending) {
+        leave();
+      }
+    },
     reset: (): void => change(() => [...defaults]),
     toggleDrawer: (): void => setDrawerOpen((open) => !open),
     add: (id, before): void => {
@@ -275,9 +283,16 @@ function isShown(
   return sources[id] !== undefined && !unavailable.has(id);
 }
 
-function loadStateOf(status: 'pending' | 'error' | 'success'): 'loading' | 'error' | 'ready' {
-  if (status === 'pending') {
-    return 'loading';
+/** A failed background refetch keeps the layout already here, so the page stays up. */
+function loadStateOf({
+  data,
+  isError,
+}: {
+  readonly data: unknown;
+  readonly isError: boolean;
+}): 'loading' | 'error' | 'ready' {
+  if (data !== undefined) {
+    return 'ready';
   }
-  return status === 'error' ? 'error' : 'ready';
+  return isError ? 'error' : 'loading';
 }
