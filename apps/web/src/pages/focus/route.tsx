@@ -1,3 +1,4 @@
+import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
 import { createRoute } from '@tanstack/react-router';
 
 import type { PageRoute } from '../../router/page-route.js';
@@ -27,5 +28,6 @@ export const page: PageRoute = {
   path: 'focus',
   namespace: 'focus',
   order: 60,
+  icon: DarkModeOutlined,
   route,
 };

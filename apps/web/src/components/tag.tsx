@@ -18,7 +18,7 @@ const tagSx: Readonly<Record<TagVariant, SxProps<Theme>>> = {
   }),
   anomaly: (theme) => ({
     borderRadius: theme.vars.shape.borderRadius,
-    backgroundColor: theme.vars.palette.tokens.accentBg,
+    backgroundColor: theme.vars.palette.tokens.accentSoft,
   }),
 };
 

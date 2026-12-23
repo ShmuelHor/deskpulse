@@ -98,24 +98,6 @@ export interface ColorTokens {
   readonly knob: string;
   /** Color of the elevation shadows. */
   readonly shadow: string;
-  /** @deprecated Old pages only; use `ink`. Removed with the old pages (T57). */
-  readonly text: string;
-  /** @deprecated Old pages only; use `dialog`. */
-  readonly surface: string;
-  /** @deprecated Old pages only; use `accentSoft`. */
-  readonly accentBg: string;
-  /** @deprecated Old pages only; use `accentText`. The theme has no green. */
-  readonly ok: string;
-  /** @deprecated Old pages only; the category dots go away with categories (T61). */
-  readonly catWork: string;
-  /** @deprecated See `catWork`. */
-  readonly catComms: string;
-  /** @deprecated See `catWork`. */
-  readonly catFun: string;
-  /** @deprecated See `catWork`. */
-  readonly catOther: string;
-  /** @deprecated See `catWork`. */
-  readonly catIdle: string;
 }
 
 const WHITE = '#FFFFFF';
@@ -256,15 +238,6 @@ export function deriveTokens(colors: PaletteColors, mode: ResolvedTheme): ColorT
     tooltipBorder: dark ? 'transparent' : withAlpha(ink, LIGHT_TOOLTIP_BORDER_ALPHA),
     knob: dark ? bg : WHITE,
     shadow: withAlpha(dark ? BLACK : ink, rules.shadowAlpha),
-    text: ink,
-    surface: mix(bg, WHITE, rules.dialogMix),
-    accentBg: accentSoft,
-    ok: accentText,
-    catWork: accent,
-    catComms: accentText,
-    catFun: mix(accent, base[rules.warnMixTarget], rules.warnMix),
-    catOther: mix(ink, bg, rules.muted),
-    catIdle: alphaOf(rules.line),
   };
 }
 

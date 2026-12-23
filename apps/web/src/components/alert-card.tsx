@@ -14,7 +14,7 @@ const alertSx: SxProps<Theme> = (theme) => ({
   gap: 2,
   padding: 4,
   borderColor: theme.vars.palette.tokens.accent,
-  backgroundColor: theme.vars.palette.tokens.accentBg,
+  backgroundColor: theme.vars.palette.tokens.accentSoft,
 });
 
 /** An anomaly or warning that needs the user's attention, in the accent colors. */
