@@ -1,10 +1,5 @@
-import FormControl from '@mui/material/FormControl';
 import FormHelperText from '@mui/material/FormHelperText';
-import FormLabel from '@mui/material/FormLabel';
-import NativeSelect from '@mui/material/NativeSelect';
-import OutlinedInput from '@mui/material/OutlinedInput';
 import Stack from '@mui/material/Stack';
-import { type ReactNode, useId } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
 import { Input, type InputProps } from '../../components/input.js';
@@ -45,31 +40,5 @@ export function TextField({
       />
       {error === undefined ? null : <FormHelperText error>{error}</FormHelperText>}
     </Stack>
-  );
-}
-
-interface SelectFieldProps {
-  readonly label: string;
-  readonly register: UseFormRegisterReturn;
-  readonly children: ReactNode;
-}
-
-/** A native select, which keeps the keyboard and screen reader behavior of the platform. */
-export function SelectField({ label, register, children }: SelectFieldProps): React.JSX.Element {
-  const id = useId();
-  const { ref, ...rest } = register;
-  return (
-    <FormControl sx={{ gap: 1 }}>
-      <FormLabel htmlFor={id} sx={{ typography: 'label' }}>
-        {label}
-      </FormLabel>
-      <NativeSelect
-        input={<OutlinedInput size="small" />}
-        inputRef={ref}
-        inputProps={{ id, ...rest }}
-      >
-        {children}
-      </NativeSelect>
-    </FormControl>
   );
 }
