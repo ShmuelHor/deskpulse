@@ -108,7 +108,7 @@ const valueSx = {
   maxWidth: '100%',
   marginInlineStart: 'auto',
   color: 'text.secondary',
-  '& > bdi + bdi::before': { content: '"· "' },
+  '& > bdi:not(:last-child)::after': { content: '" ·"' },
 } as const;
 
 const trackSx: SxProps<Theme> = (theme) => ({
