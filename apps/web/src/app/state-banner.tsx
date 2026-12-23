@@ -10,6 +10,8 @@ export type StateBannerTone = 'warn' | 'focus';
 export interface StateBannerAction {
   readonly label: string;
   readonly onClick: () => void;
+  /** Ignores clicks while the action runs. The button stays focusable, unlike `disabled`. */
+  readonly busy?: boolean;
 }
 
 export interface StateBannerProps {
@@ -28,6 +30,7 @@ export interface StateBannerProps {
 const ICON_TILE_PX = 30;
 const ICON_TILE_RADIUS_PX = 9;
 const BUTTON_HEIGHT_PX = 32;
+const BUSY_OPACITY = 0.55;
 
 function iconTileSx(tone: StateBannerTone): (theme: Theme) => CSSObject {
   return (theme: Theme): CSSObject => {
@@ -109,8 +112,9 @@ export function StateBanner({
         <Button
           variant={tone === 'warn' ? 'outlined' : 'contained'}
           size="small"
-          onClick={action.onClick}
-          sx={{ blockSize: BUTTON_HEIGHT_PX }}
+          onClick={action.busy === true ? undefined : action.onClick}
+          aria-disabled={action.busy}
+          sx={{ blockSize: BUTTON_HEIGHT_PX, opacity: action.busy === true ? BUSY_OPACITY : 1 }}
         >
           {action.label}
         </Button>

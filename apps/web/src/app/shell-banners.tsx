@@ -11,7 +11,7 @@ import { StateBanner } from './state-banner.js';
 export function ShellBanners(): React.JSX.Element | null {
   const { t, i18n } = useTranslation('shell');
   const queryClient = useQueryClient();
-  const { unreachable, dataFrom } = useServicesStatus();
+  const { unreachable, retrying, dataFrom } = useServicesStatus();
   if (!unreachable) {
     return null;
   }
@@ -27,6 +27,7 @@ export function ShellBanners(): React.JSX.Element | null {
       text={time === undefined ? t('offline.textNoData') : t('offline.text', { time })}
       action={{
         label: t('offline.retry'),
+        busy: retrying,
         onClick: (): void => {
           void queryClient.refetchQueries({
             type: 'active',

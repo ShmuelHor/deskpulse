@@ -41,6 +41,7 @@ describe('servicesStatusOf', () => {
 
     expect(servicesStatusOf(client.getQueryCache())).toEqual({
       unreachable: false,
+      retrying: false,
       dataFrom: undefined,
     });
   });
@@ -52,6 +53,7 @@ describe('servicesStatusOf', () => {
 
     expect(servicesStatusOf(client.getQueryCache())).toEqual({
       unreachable: true,
+      retrying: false,
       dataFrom: undefined,
     });
   });
@@ -65,6 +67,7 @@ describe('servicesStatusOf', () => {
 
     expect(servicesStatusOf(client.getQueryCache())).toEqual({
       unreachable: true,
+      retrying: false,
       dataFrom: LAST_DATA_MS,
     });
   });

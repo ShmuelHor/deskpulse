@@ -78,4 +78,34 @@ describe('ShellBanners', () => {
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
     expect(client.getQueryData(['down'])).toBe('back');
   });
+
+  it('stays, with the button focused and busy, while a retry is in flight', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    let fail: ((error: Error) => void) | undefined;
+    let calls = 0;
+    const queryFn = (): Promise<string> => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : new Promise((_resolve, reject) => {
+            fail = reject;
+          });
+    };
+    const i18n = renderBanners(client);
+    await runOnScreen(client, queryFn);
+    const button = await screen.findByRole('button', {
+      name: i18n.t('offline.retry', { ns: 'shell', lng: 'he' }),
+    });
+
+    await user.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    await user.click(button);
+
+    expect(calls).toBe(2);
+    expect(document.activeElement).toBe(button);
+    await act(async () => fail?.(new TypeError('Failed to fetch')));
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('false'));
+    expect(document.activeElement).toBe(button);
+  });
 });

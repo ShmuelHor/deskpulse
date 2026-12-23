@@ -10,11 +10,13 @@ const SERVER_ERROR = 500;
 export interface ServicesStatus {
   /** True while a request failed because the gateway or a service did not answer. */
   readonly unreachable: boolean;
+  /** True while a request that had failed with no data is being tried again. */
+  readonly retrying: boolean;
   /** When data last arrived (ms since the epoch), or `undefined` if none has. */
   readonly dataFrom: number | undefined;
 }
 
-const REACHABLE: ServicesStatus = { unreachable: false, dataFrom: undefined };
+const REACHABLE: ServicesStatus = { unreachable: false, retrying: false, dataFrom: undefined };
 
 /** A refused connection, a timeout or a 5xx; a 4xx means the services did answer. */
 export function isUnreachableError(error: unknown): boolean {
@@ -26,21 +28,33 @@ function failedUnreachable(query: Query): boolean {
 }
 
 /**
+ * A query with no data goes back to `pending`, and forgets its error, while it
+ * is fetched again. It has not recovered until that fetch succeeds.
+ */
+function retryingAfterFailure(query: Query): boolean {
+  return query.state.status === 'pending' && query.state.errorUpdateCount > 0;
+}
+
+/**
  * Reads the queries something on screen uses: is any failing for lack of an
  * answer, and how old is their freshest data? Inactive entries (a hover
  * prefetch, a page the user left) say nothing about what is shown.
+ *
+ * `wasUnreachable` keeps the answer while a failed request is being retried.
  */
-export function servicesStatusOf(cache: QueryCache): ServicesStatus {
+export function servicesStatusOf(cache: QueryCache, wasUnreachable = false): ServicesStatus {
   const queries = cache.getAll().filter((query) => query.isActive());
-  if (!queries.some(failedUnreachable)) {
+  const retrying = wasUnreachable && queries.some(retryingAfterFailure);
+  if (!retrying && !queries.some(failedUnreachable)) {
     return REACHABLE;
   }
   const updated = queries.map((query) => query.state.dataUpdatedAt).filter((at) => at > 0);
-  return { unreachable: true, dataFrom: updated.length === 0 ? undefined : Math.max(...updated) };
+  const dataFrom = updated.length === 0 ? undefined : Math.max(...updated);
+  return { unreachable: true, retrying, dataFrom };
 }
 
 function sameStatus(a: ServicesStatus, b: ServicesStatus): boolean {
-  return a.unreachable === b.unreachable && a.dataFrom === b.dataFrom;
+  return a.unreachable === b.unreachable && a.retrying === b.retrying && a.dataFrom === b.dataFrom;
 }
 
 /**
@@ -51,7 +65,7 @@ export function useServicesStatus(): ServicesStatus {
   const cache = useQueryClient().getQueryCache();
   const last = useRef<ServicesStatus>(REACHABLE);
   const getSnapshot = (): ServicesStatus => {
-    const next = servicesStatusOf(cache);
+    const next = servicesStatusOf(cache, last.current.unreachable);
     if (!sameStatus(last.current, next)) {
       last.current = next;
     }
