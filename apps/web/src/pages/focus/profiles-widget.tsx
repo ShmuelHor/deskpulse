@@ -1,4 +1,5 @@
 import type { KnownApp, Profile } from '@deskpulse/shared/focus';
+import AddIcon from '@mui/icons-material/Add';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import List from '@mui/material/List';
@@ -27,14 +28,15 @@ export function ProfilesWidget({
   onEdit,
 }: ProfilesWidgetProps): React.JSX.Element {
   const { t, i18n } = useTranslation('focus');
-  const add = (
-    <Box>
-      <ActionButton onClick={onAdd}>{t('profiles.add')}</ActionButton>
-    </Box>
-  );
   return (
     <Stack spacing={1} sx={{ flexGrow: 1, minHeight: 0 }}>
       <Box sx={{ flexGrow: 1, minHeight: 0, overflow: 'auto' }}>
+        {/* A compact tile has no room under the list: the button leads it, always in sight. */}
+        {compact ? (
+          <Button variant="text" size="small" startIcon={<AddIcon />} onClick={onAdd}>
+            {t('profiles.add')}
+          </Button>
+        ) : null}
         {profiles.length === 0 ? (
           <Typography color="text.secondary">{t('profiles.empty')}</Typography>
         ) : (
@@ -68,10 +70,12 @@ export function ProfilesWidget({
             ))}
           </List>
         )}
-        {/* A compact tile has no room to pin the button: it scrolls with the list. */}
-        {compact ? add : null}
       </Box>
-      {compact ? null : add}
+      {compact ? null : (
+        <Box>
+          <ActionButton onClick={onAdd}>{t('profiles.add')}</ActionButton>
+        </Box>
+      )}
     </Stack>
   );
 }

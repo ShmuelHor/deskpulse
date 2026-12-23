@@ -66,7 +66,7 @@ export function ChoiceField({
         inputProps={{ 'aria-label': label }}
         value={value}
         onChange={(event): void => onChange(event.target.value)}
-        sx={{ maxInlineSize: '12em' }}
+        sx={{ maxInlineSize: '12em', minInlineSize: 0 }}
       >
         {choices.map((choice) => (
           <option key={choice.value} value={choice.value}>
