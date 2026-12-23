@@ -2,6 +2,7 @@ import { SnackbarProvider, useSnackbar } from 'notistack';
 import { type ReactNode, useEffect } from 'react';
 
 import type { Notifier } from './notifier.js';
+import { TOAST_COMPONENTS } from './toast-content.js';
 
 const MAX_TOASTS = 3;
 const AUTO_HIDE_MS = 5000;
@@ -28,6 +29,7 @@ interface NotifierProviderProps {
 export function NotifierProvider({ notifier, children }: NotifierProviderProps): React.JSX.Element {
   return (
     <SnackbarProvider
+      Components={TOAST_COMPONENTS}
       maxSnack={MAX_TOASTS}
       autoHideDuration={AUTO_HIDE_MS}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
