@@ -31,7 +31,7 @@ const WeekSearch = z.object({
 const weekLoader = vi.fn<(client: GatewayClient) => Promise<string>>();
 
 function Week(): React.JSX.Element {
-  const { t } = useTranslation('today');
+  const { t } = useTranslation('time');
   const { range } = weekRoute.useSearch();
   return (
     <p>
@@ -58,10 +58,10 @@ const devToolRoute = createRoute({
 
 const pages: readonly PageRoute[] = [
   ...pageRoutes,
-  { path: 'week', namespace: 'today', order: WEEK_ORDER, route: weekRoute },
+  { path: 'week', namespace: 'time', order: WEEK_ORDER, route: weekRoute },
   {
     path: 'dev/tool',
-    namespace: 'today',
+    namespace: 'time',
     order: DEV_TOOL_ORDER,
     devOnly: true,
     route: devToolRoute,
