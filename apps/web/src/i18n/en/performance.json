@@ -1,4 +1,55 @@
 {
   "title": "Performance",
-  "placeholder": "This page is on its way."
+  "noData": "No data yet today. It will show here once DeskPulse starts collecting.",
+  "slowdowns": {
+    "calm": "No slowdowns today.",
+    "since": "Watching since {{time}}.",
+    "now": "Slow right now.",
+    "summary_one": "The computer got stuck once today, for {{duration}}.",
+    "summary_other": "The computer got stuck {{count}} times today, {{duration}} in total.",
+    "culprit": "Mostly while {{app}} was running.",
+    "noCulprit": "No single app stands out.",
+    "endOfDay": "24:00",
+    "earlier_one": "And one more earlier today",
+    "earlier_other": "And {{count}} more earlier today",
+    "week_one": "Heaviest app in this week's slowdown: {{ranking}}",
+    "week_other": "Heaviest apps in this week's {{count}} slowdowns: {{ranking}}",
+    "what": {
+      "cpu": "The processor was busy",
+      "memory": "Memory filled up",
+      "io": "The disk was slow",
+      "memory-critical": "Memory almost ran out"
+    },
+    "weekFailed": "This week could not be loaded."
+  },
+  "heat": {
+    "normal": "Heat and memory look normal today.",
+    "look": "Something here is worth a look.",
+    "overheating": "Overheating today",
+    "filled": "Memory filled up today",
+    "leak": "Possible memory leak",
+    "none": "None",
+    "hot_one": "Once, up to {{peak}}",
+    "hot_other": "{{count}} times, up to {{peak}}",
+    "times_one": "Once",
+    "times_other": "{{count}} times",
+    "growth": "growing {{size}} an hour"
+  },
+  "battery": {
+    "charge": "Charge",
+    "health": "Health, compared with new",
+    "cycles": "Charge cycles",
+    "drains": "Used the most today",
+    "left": "{{time}} left",
+    "unknown": "No data yet",
+    "status": {
+      "charging": "Charging",
+      "discharging": "On battery",
+      "full": "Full",
+      "not-charging": "Plugged in",
+      "unknown": "Unknown"
+    },
+    "loading": "Loading…"
+  },
+  "readFailed": "Not loaded. Try again"
 }
