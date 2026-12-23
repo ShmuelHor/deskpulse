@@ -137,7 +137,6 @@ describe('app router', () => {
   });
 
   it.each([
-    ['/time', 'time'],
     ['/processes', 'processes'],
     ['/maintenance', 'maintenance'],
   ])('shows the placeholder page at %s', async (path, namespace) => {
