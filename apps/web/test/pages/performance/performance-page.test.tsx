@@ -174,6 +174,24 @@ describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
     );
   });
 
+  it('reads the clock again when the window gets focus', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 8, 23, 50));
+    const { request } = renderPage(answers([]), 'en', false);
+    await screen.findByText('No slowdowns today.');
+
+    vi.setSystemTime(new Date(2026, 10, 9, 8, 0));
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(request).toHaveBeenCalledWith(
+      'systemTimeline',
+      { query: { date: '2026-11-09' } },
+      expect.anything(),
+    );
+  });
+
   it('lets an open slowdown last until the last reading, not until the clock', async () => {
     renderPage(
       answers([incident(1, 'cpu', 'chrome', { end: null })], {
