@@ -69,6 +69,53 @@ describe('slowdownsIn', () => {
   });
 });
 
+describe('episodes', () => {
+  const critical = [
+    incident('memory', '09:00', '09:04'),
+    incident('memory-critical', '09:01', '09:03'),
+  ];
+
+  it('counts memory filling up and running out as one slowdown', () => {
+    const list = slowdownsIn(critical, WINDOW);
+
+    expect(list).toMatchObject([
+      { type: 'memory-critical', startMs: at('09:00'), endMs: at('09:04') },
+    ]);
+    expect(heatAndMemoryOf(critical, WINDOW).memoryFilled).toBe(1);
+  });
+
+  it('joins a chain of overlaps and keeps apart what does not overlap', () => {
+    const list = slowdownsIn(
+      [
+        incident('cpu', '09:00', '09:05'),
+        incident('cpu', '09:04', '09:10'),
+        incident('cpu', '09:20', '09:21'),
+      ],
+      WINDOW,
+    );
+
+    expect(list.map(({ endMs }) => endMs)).toEqual([at('09:10'), at('09:21')]);
+  });
+
+  it('keeps different resources apart, even nested', () => {
+    const list = slowdownsIn(
+      [incident('memory', '09:00', '09:10'), incident('cpu', '09:02', '09:03')],
+      WINDOW,
+    );
+
+    expect(list).toHaveLength(2);
+  });
+
+  it('leaves out one that ended exactly as the day began', () => {
+    const list = slowdownsIn([incident('cpu', '01:00', '02:00')], {
+      ...WINDOW,
+      startMs: at('02:00'),
+    });
+
+    expect(list).toEqual([]);
+  });
+});
+
 describe('stuckMs', () => {
   it('counts overlapping slowdowns once', () => {
     const list = slowdownsIn(
@@ -110,12 +157,13 @@ describe('mainCulprit', () => {
 
 describe('heatAndMemoryOf', () => {
   it('sums up overheating, full memory and the latest leak', () => {
-    const heat = heatAndMemoryOf([
+    const incidents = [
       incident('thermal', '08:00', '08:01', { peak: 96 }),
       incident('thermal', '09:00', '09:01', { peak: 99 }),
       incident('memory', '10:00', '10:01'),
       incident('memory-leak', '10:30', null, { peak: 2048, culprits: [] }),
-    ]);
+    ];
+    const heat = heatAndMemoryOf(incidents, WINDOW);
 
     expect(heat).toEqual({
       overheated: 2,

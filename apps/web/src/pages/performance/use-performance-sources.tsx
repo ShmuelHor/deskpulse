@@ -75,7 +75,11 @@ export function usePerformanceSources(client: GatewayClient, now: Date): Perform
   const heatMemory = system(() => {
     const data = {
       names,
-      heat: heatAndMemoryOf(timeline.data?.incidents ?? []),
+      heat: heatAndMemoryOf(timeline.data?.incidents ?? [], {
+        startMs: day.startMs,
+        endMs: day.endMs,
+        nowMs,
+      }),
       watched: (timeline.data?.points.length ?? 0) > 0,
     };
     return {

@@ -25,9 +25,44 @@ function isSlowdownType(type: IncidentType): type is SlowdownType {
   return type !== 'thermal' && type !== 'memory-leak';
 }
 
-/** The slowdowns that overlap the window, oldest first. */
+/** Memory filling up and then running out is one resource having one bad moment. */
+function resourceOf(type: SlowdownType): string {
+  return type === 'memory-critical' ? 'memory' : type;
+}
+
+/** Two overlapping slowdowns of one resource as one: the worse type names it. */
+function join(first: Slowdown, next: Slowdown): Slowdown {
+  const worse = next.type === 'memory-critical' ? next : first;
+  return {
+    ...first,
+    type: worse.type,
+    endMs: Math.max(first.endMs, next.endMs),
+    ongoing: first.ongoing || next.ongoing,
+    culprit: worse.culprit ?? first.culprit ?? next.culprit,
+  };
+}
+
+/** Takes slowdowns oldest first and merges the ones of the same resource that overlap. */
+function mergeByResource(slowdowns: readonly Slowdown[]): Slowdown[] {
+  const merged: Slowdown[] = [];
+  const latest = new Map<string, number>();
+  for (const next of slowdowns) {
+    const resource = resourceOf(next.type);
+    const at = latest.get(resource);
+    const previous = at === undefined ? undefined : merged[at];
+    if (at !== undefined && previous !== undefined && next.startMs <= previous.endMs) {
+      merged[at] = join(previous, next);
+    } else {
+      latest.set(resource, merged.length);
+      merged.push(next);
+    }
+  }
+  return merged;
+}
+
+/** The slowdowns that overlap the window, oldest first, one per episode of a resource. */
 export function slowdownsIn(incidents: readonly Incident[], window: Window): Slowdown[] {
-  return incidents
+  const clipped = incidents
     .flatMap((incident) => {
       const { id, type, culprits } = incident;
       if (!isSlowdownType(type)) {
@@ -36,10 +71,15 @@ export function slowdownsIn(incidents: readonly Incident[], window: Window): Slo
       const ongoing = incident.end === null;
       const startMs = Math.max(Date.parse(incident.start), window.startMs);
       const end = incident.end === null ? window.nowMs : Date.parse(incident.end);
-      const endMs = Math.min(end, window.endMs);
-      return endMs < startMs ? [] : [{ id, type, startMs, endMs, ongoing, culprit: culprits[0] }];
+      // One that ended as the window began, such as at midnight, belongs to the day before.
+      if (!ongoing && end <= window.startMs) {
+        return [];
+      }
+      const endMs = Math.max(startMs, Math.min(end, window.endMs));
+      return [{ id, type, startMs, endMs, ongoing, culprit: culprits[0] }];
     })
     .sort((a, b) => a.startMs - b.startMs);
+  return mergeByResource(clipped);
 }
 
 /** The time the computer was stuck: overlapping slowdowns count once. */
@@ -92,13 +132,13 @@ export interface HeatAndMemory {
 }
 
 /** Sums up the day's incidents that are about heat or memory. */
-export function heatAndMemoryOf(incidents: readonly Incident[]): HeatAndMemory {
+export function heatAndMemoryOf(incidents: readonly Incident[], window: Window): HeatAndMemory {
   const thermal = incidents.filter((incident) => incident.type === 'thermal');
   const leak = incidents.filter((incident) => incident.type === 'memory-leak').at(-1);
   return {
     overheated: thermal.length,
     hottest: thermal.length === 0 ? undefined : Math.max(...thermal.map(({ peak }) => peak)),
-    memoryFilled: incidents.filter(({ type }) => type === 'memory' || type === 'memory-critical')
+    memoryFilled: slowdownsIn(incidents, window).filter(({ type }) => resourceOf(type) === 'memory')
       .length,
     leak: leak === undefined ? undefined : { culprit: leak.culprits[0], bytesPerHour: leak.peak },
   };
