@@ -1,4 +1,25 @@
 {
   "title": "Time",
-  "placeholder": "This page is on its way."
+  "empty": "Nothing recorded yet.",
+  "week": {
+    "average": "{{time}} a day on average",
+    "this": "This week",
+    "last": "Last week",
+    "today": "Today",
+    "day": "{{day}}: {{time}}, last week {{previous}}",
+    "more": "{{time}} more than by this day last week",
+    "less": "{{time}} less than by this day last week",
+    "same": "The same as by this day last week",
+    "noComparison": "Nothing to compare with yet",
+    "ofLast": "of last week's time",
+    "lineDescription": "Time per day, this week and last week"
+  },
+  "apps": {
+    "total": "{{app}}: {{time}}",
+    "perDay": "{{app}}, day by day"
+  },
+  "focus": {
+    "note": "Longest stretch without a break",
+    "empty": "No stretches recorded this week."
+  }
 }
