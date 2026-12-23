@@ -9,6 +9,8 @@ import { type AppNames, isolate } from './app-names.js';
 import type { DayRange } from './day-range.js';
 import { DayStrip } from './day-strip.js';
 import { formatClock, formatDuration } from './format.js';
+import type { Read } from './read.js';
+import { ReadFailed } from './read-failed.js';
 import { mainCulprit, rankApps, type Slowdown, stuckMs } from './slowdowns.js';
 import { rowsThatFit } from './tile-room.js';
 import { WidgetBody } from './widget-body.js';
@@ -25,8 +27,8 @@ const MIDDAY_HOURS = 12;
 export interface SlowdownsData {
   readonly day: DayRange;
   readonly today: readonly Slowdown[];
-  /** The last seven days, today included; undefined while loading or when it failed. */
-  readonly week: readonly Slowdown[] | undefined;
+  /** The last seven days, today included. */
+  readonly week: Read<readonly Slowdown[]>;
   /** When today's readings began; undefined when there are none. */
   readonly watchedSinceMs: number | undefined;
   readonly names: AppNames;
@@ -148,18 +150,28 @@ function WeekLine({
   week,
   nameOf,
 }: {
-  readonly week: readonly Slowdown[] | undefined;
+  readonly week: Read<readonly Slowdown[]>;
   readonly nameOf: (culprit: Culprit) => string;
 }): React.JSX.Element | null {
   const { t } = useTranslation('performance');
-  const ranked = rankApps(week ?? [], nameOf).slice(0, RANKED_SHOWN);
-  if (week === undefined || ranked.length === 0) {
+  if (week.status === 'loading') {
+    return null;
+  }
+  if (week.status === 'error') {
+    return (
+      <Typography variant="small">
+        {t('slowdowns.weekFailed')} <ReadFailed onRetry={week.onRetry} />
+      </Typography>
+    );
+  }
+  const ranked = rankApps(week.value, nameOf).slice(0, RANKED_SHOWN);
+  if (ranked.length === 0) {
     return null;
   }
   const ranking = ranked.map(({ name, count }) => `${isolate(name)} (${count})`).join(' · ');
   return (
     <Typography variant="small" sx={{ color: 'text.secondary' }}>
-      {t('slowdowns.week', { count: week.length, ranking })}
+      {t('slowdowns.week', { count: week.value.length, ranking })}
     </Typography>
   );
 }

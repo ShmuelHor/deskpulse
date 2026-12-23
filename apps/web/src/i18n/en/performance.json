@@ -19,7 +19,8 @@
       "memory": "Memory filled up",
       "io": "The disk was slow",
       "memory-critical": "Memory almost ran out"
-    }
+    },
+    "weekFailed": "This week could not be loaded."
   },
   "heat": {
     "normal": "Heat and memory look normal today.",
@@ -47,6 +48,8 @@
       "full": "Full",
       "not-charging": "Plugged in",
       "unknown": "Unknown"
-    }
-  }
+    },
+    "loading": "Loading…"
+  },
+  "readFailed": "Not loaded. Try again"
 }

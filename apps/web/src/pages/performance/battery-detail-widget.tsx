@@ -3,10 +3,13 @@ import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isolate } from './app-names.js';
 import { formatHoursMinutes, formatPercent } from './format.js';
+import type { Read } from './read.js';
+import { ReadFailed } from './read-failed.js';
 import { WidgetBody } from './widget-body.js';
 import { WidgetList, WidgetRow } from './widget-row.js';
 
@@ -16,10 +19,10 @@ const FULL = 100;
 
 export interface BatteryDetailData {
   readonly now: BatteryNow;
-  /** The latest recorded charge cycles. */
-  readonly cycles: number | undefined;
-  /** The names of the apps that drew the most power today, heaviest first. */
-  readonly drains: readonly string[] | undefined;
+  /** The latest recorded charge cycles; undefined when none are recorded. */
+  readonly cycles: Read<number | undefined>;
+  /** The names of the apps that used the most power today, heaviest first. */
+  readonly drains: Read<readonly string[]>;
 }
 
 /** How full the battery is, how worn it is and what is using it. */
@@ -36,11 +39,16 @@ export function BatteryDetailWidget({
     now.minutesRemaining === null
       ? t(`battery.status.${now.status}`)
       : t('battery.left', { time: formatHoursMinutes(now.minutesRemaining) });
-  const apps =
-    drains === undefined || drains.length === 0
-      ? t('battery.unknown')
-      : drains.map(isolate).join(' · ');
-  const rows = [
+  const shownValue = <T,>(read: Read<T>, show: (value: T) => string | undefined): ReactNode => {
+    if (read.status === 'loading') {
+      return t('battery.loading');
+    }
+    if (read.status === 'error') {
+      return <ReadFailed onRetry={read.onRetry} />;
+    }
+    return show(read.value) ?? t('battery.unknown');
+  };
+  const rows: readonly { readonly key: string; readonly value: ReactNode }[] = [
     ...(compact ? [{ key: 'charge', value: `${charge} · ${state}` }] : []),
     { key: 'health', value: formatPercent(now.healthPct, language) },
     ...(compact
@@ -48,13 +56,17 @@ export function BatteryDetailWidget({
       : [
           {
             key: 'cycles',
-            value:
-              cycles === undefined
-                ? t('battery.unknown')
-                : new Intl.NumberFormat(language).format(cycles),
+            value: shownValue(cycles, (count) =>
+              count === undefined ? undefined : new Intl.NumberFormat(language).format(count),
+            ),
           },
         ]),
-    { key: 'drains', value: apps },
+    {
+      key: 'drains',
+      value: shownValue(drains, (apps) =>
+        apps.length === 0 ? undefined : apps.map(isolate).join(' · '),
+      ),
+    },
   ];
 
   return (
@@ -72,7 +84,7 @@ export function BatteryDetailWidget({
                   component="span"
                   variant="inherit"
                   noWrap={compact}
-                  title={value}
+                  title={typeof value === 'string' ? value : undefined}
                   sx={{ color: 'text.secondary', maxWidth: '60%' }}
                 >
                   {value}

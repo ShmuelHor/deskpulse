@@ -17,6 +17,7 @@ import {
   timelineQuery,
   weekIncidentsQuery,
 } from './queries.js';
+import { readOf } from './read.js';
 import { heatAndMemoryOf, slowdownsIn } from './slowdowns.js';
 import { SlowdownsWidget } from './slowdowns-widget.js';
 
@@ -61,10 +62,9 @@ export function usePerformanceSources(client: GatewayClient, now: Date): Perform
       day,
       names,
       today: slowdownsIn(timeline.data?.incidents ?? [], window),
-      week:
-        week.data === undefined
-          ? undefined
-          : slowdownsIn(week.data.items, { ...window, startMs: day.weekStartMs }),
+      week: readOf(week, ({ items }) =>
+        slowdownsIn(items, { ...window, startMs: day.weekStartMs }),
+      ),
       watchedSinceMs: first === undefined ? undefined : Date.parse(first.ts),
     };
     return {
@@ -100,10 +100,10 @@ export function usePerformanceSources(client: GatewayClient, now: Date): Perform
     }
     const data = {
       now: current,
-      cycles: trend.data?.items.at(-1)?.cycles,
-      drains:
-        power.data &&
-        topConsumers(power.data.items, DRAINS_SHOWN).map(({ appId }) => names.ofAppId(appId)),
+      cycles: readOf(trend, ({ items }) => items.at(-1)?.cycles),
+      drains: readOf(power, ({ items }) =>
+        topConsumers(items, DRAINS_SHOWN).map(({ appId }) => names.ofAppId(appId)),
+      ),
     };
     return {
       status: 'ready',

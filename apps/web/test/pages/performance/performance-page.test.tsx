@@ -206,6 +206,30 @@ describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
     expect(await within(battery).findByText(/Chrome/)).toBeTruthy();
   });
 
+  it('says that a battery read failed, with a retry, instead of "no data"', async () => {
+    renderPage(
+      answers([], {
+        batteryHealthTrend: new Error('down'),
+        batteryPowerByApp: new Error('down'),
+      }),
+    );
+
+    const battery = await tile('Battery detail');
+    await vi.waitFor(
+      () => expect(within(battery).getAllByRole('button', { name: /Try again/ })).toHaveLength(2),
+      { timeout: RETRY_TIMEOUT_MS },
+    );
+    expect(within(battery).queryByText('No data yet')).toBeNull();
+  });
+
+  it('says that the week could not be read', async () => {
+    renderPage(answers([], { systemIncidents: new Error('down') }));
+
+    expect(
+      await screen.findByText(/This week could not be loaded/, {}, { timeout: RETRY_TIMEOUT_MS }),
+    ).toBeTruthy();
+  });
+
   it('shows no power widget, because no route serves it yet', async () => {
     renderPage(answers([]));
 
