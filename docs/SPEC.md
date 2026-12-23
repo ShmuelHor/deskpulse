@@ -211,7 +211,8 @@ All of them: Fastify + TypeScript, Kysely over Postgres, `GET /health`, pino log
 - The "Public API" and each service's "API" line list what exists today, and `packages/shared/test/routes.test.ts` checks them against the route map. The "Wave 4" lines are the target: each task moves the endpoints it builds onto the current line and drops the ones it removes (`/v1/export`, `/v1/apps`, `/v1/week`, `/v1/dashboard/today`).
 - **Timeouts** of 3 s per service, with a partial response `{data, degraded:["battery"]}` when one is down
 - **Settings** (`gateway.settings`): language, theme (system, light, dark), palette (one of ten), tracking paused, start at login, never-mute apps, alert sensitivity per resource (T85), capabilities, and the page layouts
-- **Tracking pause:** the ingest reply carries `tracking: paused` while the user paused, and `active` only in reply to an empty batch (an older agent drops a reply with the field). It is left out when the settings cannot be read, so a failure never resumes a paused agent (§4.4)\n- **Layouts:** one key per page, `{version, widgets: [{id, w, h, view, options}]}`. Unknown widget IDs are dropped when read; deleting the key restores the default
+- **Tracking pause:** the ingest reply carries `tracking: paused` while the user paused, and `active` only in reply to an empty batch (an older agent drops a reply with the field). It is left out when the settings cannot be read, so a failure never resumes a paused agent (§4.4)
+- **Layouts:** one key per page, `{version, widgets: [{id, w, h, view, options}]}`. Unknown widget IDs are dropped when read; deleting the key restores the default
 - **Retention (silent):** raw samples older than 90 days are deleted every night by each service's job; rollups and summaries are kept. No UI
 - **Security:** Host allowlist, Origin check, CSRF, rate limit and body limit. Details in [SECURITY.md](SECURITY.md)
 
