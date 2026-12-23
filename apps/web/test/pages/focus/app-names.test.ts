@@ -1,7 +1,7 @@
 import type { KnownApp, Profile } from '@deskpulse/shared/focus';
 import { describe, expect, it } from 'vitest';
 
-import { appNames, mutedByProfile } from '../../../src/pages/focus/app-names.js';
+import { appNames, isolated, mutedByProfile } from '../../../src/pages/focus/app-names.js';
 
 const FIRST_SYNC = '2026-11-01T00:00:00.000Z';
 const LATER = '2026-11-02T00:00:00.000Z';
@@ -34,6 +34,14 @@ describe('mutedByProfile', () => {
 
 describe('appNames', () => {
   it('joins display names, falling back to the id of an unnamed app', () => {
-    expect(appNames(['slack', 'fresh'], KNOWN, 'en')).toBe('Slack and fresh');
+    expect(appNames(['slack', 'fresh'], KNOWN, 'en')).toBe(
+      '\u2068Slack\u2069 and \u2068fresh\u2069',
+    );
+  });
+});
+
+describe('isolated', () => {
+  it('does not let a name close its own fence', () => {
+    expect(isolated('a\u2069\u202Eb')).toBe('\u2068a\u202Eb\u2069');
   });
 });

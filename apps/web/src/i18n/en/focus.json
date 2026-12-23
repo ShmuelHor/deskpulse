@@ -42,7 +42,7 @@
     "muteNewApps": "Mute new apps"
   },
   "deleteDialog": {
-    "title": "Delete this profile?",
+    "title": "Delete {{name}}?",
     "body": "Focus mode no longer uses it. Apps stay as they are.",
     "confirm": "Delete profile"
   },
@@ -98,6 +98,7 @@
     "restored": "Notifications are back on for {{apps}}.",
     "waited": "What waited for you",
     "more": "{{minutes}} more minutes",
-    "done": "Done"
+    "done": "Done",
+    "titleUnknown": "Focus ended"
   }
 }

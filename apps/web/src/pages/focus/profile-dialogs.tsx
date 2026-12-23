@@ -35,6 +35,7 @@ export function ProfileDialogs({
   if (task.kind === 'delete') {
     return (
       <DeleteProfileDialog
+        name={task.profile.name}
         deleting={mutations.deleteProfile.isPending}
         onClose={close}
         onConfirm={(): void =>

@@ -6,6 +6,7 @@ import ListItem from '@mui/material/ListItem';
 import Typography from '@mui/material/Typography';
 import { useTranslation } from 'react-i18next';
 
+import { isolated } from './app-names.js';
 import { alertId } from './held-alerts.js';
 
 /** Row padding in theme spacing units. */
@@ -16,6 +17,18 @@ interface HeldAlertListProps {
   readonly items: readonly QueuedAlert[];
   /** One line per alert, without the explanation. */
   readonly compact: boolean;
+}
+
+/** The params that are process names. */
+const NAME_PARAMS: readonly string[] = ['comm', 'culprit'];
+
+function fenced(params: QueuedAlert['alert']['params']): QueuedAlert['alert']['params'] {
+  return Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [
+      key,
+      NAME_PARAMS.includes(key) ? isolated(String(value)) : value,
+    ]),
+  );
 }
 
 /** Alerts that were held back, newest first, in the same words the agent uses. */
@@ -46,7 +59,7 @@ export function HeldAlertList({ items, compact }: HeldAlertListProps): React.JSX
               {compact ? null : (
                 <Typography variant="small" color="text.secondary">
                   {/* The params are untrusted: `replace` keeps them from acting as options. */}
-                  {t(message.body, { replace: item.alert.params })}
+                  {t(message.body, { replace: fenced(item.alert.params) })}
                 </Typography>
               )}
             </Box>

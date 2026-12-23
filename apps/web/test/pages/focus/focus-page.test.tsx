@@ -18,6 +18,11 @@ function renderPage(client: GatewayClient): ReturnType<typeof renderFocus> {
   return renderFocus(<FocusPage client={client} />);
 }
 
+/** The text without the direction fences around names. */
+function unfenced(element: HTMLElement): string {
+  return (element.textContent ?? '').replace(/[\u2068\u2069]/gu, '');
+}
+
 function widget(name: string): Promise<HTMLElement> {
   return screen.findByRole('region', { name });
 }
@@ -98,7 +103,7 @@ describe('Focus page', { timeout: SLOW_TIMEOUT_MS }, () => {
     );
 
     const list = await screen.findByRole('list', { name: 'Focus profiles' });
-    expect(list.textContent).toContain(
+    expect(unfenced(list)).toContain(
       'Deep work: mutes Slack, and newly installed apps, except Zoom',
     );
   });
@@ -121,8 +126,8 @@ describe('Focus page', { timeout: SLOW_TIMEOUT_MS }, () => {
 
     const profiles = await screen.findByRole('list', { name: 'Focus profiles' });
     const held = await screen.findByRole('list', { name: 'Alerts held back during focus' });
-    expect(profiles.textContent).toContain(name);
-    expect(held.textContent).toContain(`${name} grows by 5 MB per hour.`);
+    expect(unfenced(profiles)).toContain(name);
+    expect(unfenced(held)).toContain(`${name} grows by 5 MB per hour.`);
     expect(document.querySelector('img')).toBeNull();
   });
 
