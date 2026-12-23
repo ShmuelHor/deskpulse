@@ -8,6 +8,7 @@ import { appNamesFrom } from './app-names.js';
 import { BatteryDetailWidget } from './battery-detail-widget.js';
 import { dayRangeOf } from './day-range.js';
 import { HeatMemoryWidget } from './heat-memory-widget.js';
+import { topConsumers } from './power-use.js';
 import {
   appsQuery,
   batteryNowQuery,
@@ -98,7 +99,9 @@ export function usePerformanceSources(client: GatewayClient, now: Date): Perform
     const data = {
       now: current,
       cycles: trend.data?.items.at(-1)?.cycles,
-      drains: power.data?.items.slice(0, DRAINS_SHOWN).map(({ appId }) => names.ofAppId(appId)),
+      drains:
+        power.data &&
+        topConsumers(power.data.items, DRAINS_SHOWN).map(({ appId }) => names.ofAppId(appId)),
     };
     return {
       status: 'ready',

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { appNamesFrom } from '../../../src/pages/performance/app-names.js';
 import { dayRangeOf } from '../../../src/pages/performance/day-range.js';
 import { formatDuration, formatHoursMinutes } from '../../../src/pages/performance/format.js';
+import { topConsumers } from '../../../src/pages/performance/power-use.js';
 import {
   heatAndMemoryOf,
   mainCulprit,
@@ -205,6 +206,21 @@ describe('appNamesFrom', () => {
   it('shortens an unknown app id', () => {
     expect(names.ofAppId('org.example.Notes')).toBe('Notes');
     expect(names.ofAppId('google-chrome')).toBe('Google Chrome');
+  });
+});
+
+describe('topConsumers', () => {
+  it('ranks by energy used, not by the draw while in use', () => {
+    const top = topConsumers(
+      [
+        { appId: 'updater', averageW: 20, seconds: 60 },
+        { appId: 'game', averageW: 19, seconds: 60 },
+        { appId: 'chrome', averageW: 12, seconds: 18_000 },
+      ],
+      2,
+    );
+
+    expect(top.map(({ appId }) => appId)).toEqual(['chrome', 'updater']);
   });
 });
 
