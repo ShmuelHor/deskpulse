@@ -140,6 +140,8 @@ Every actuator is reached only through a confirmed command (§4.3), except the n
 - Live samples are not buffered: if the gateway is down, they are dropped.
 - **Known apps** and **capabilities** are not samples. Each goes to its own route at start and on change, replacing one still waiting, with a 10 s → 10 min backoff.
 
+**Pausing tracking.** The user pauses in Settings. The choice is stored in the gateway, so it does not depend on the web being open. The agent learns it from the reply to `POST /v1/ingest` (`tracking: paused | active`; absent means no change), so it takes effect within one send cycle. While paused the agent collects and buffers nothing, but keeps sending on its normal schedule with an empty batch, and so hears about resume without new polling. The pause survives an agent restart.
+
 ### 4.5 Capabilities
 Reported at start and on change: Window Calls installed, battery present, charge threshold supported, power-profiles-daemon present, apt and snap present, Docker access, NetworkManager present, thermal sensors. The widget catalog and the onboarding use them.
 
@@ -209,7 +211,7 @@ All of them: Fastify + TypeScript, Kysely over Postgres, `GET /health`, pino log
 - The "Public API" and each service's "API" line list what exists today, and `packages/shared/test/routes.test.ts` checks them against the route map. The "Wave 4" lines are the target: each task moves the endpoints it builds onto the current line and drops the ones it removes (`/v1/export`, `/v1/apps`, `/v1/week`, `/v1/dashboard/today`).
 - **Timeouts** of 3 s per service, with a partial response `{data, degraded:["battery"]}` when one is down
 - **Settings** (`gateway.settings`): language, theme (system, light, dark), palette (one of ten), tracking paused, start at login, never-mute apps, alert sensitivity per resource (T85), capabilities, and the page layouts
-- **Layouts:** one key per page, `{version, widgets: [{id, w, h, view, options}]}`. Unknown widget IDs are dropped when read; deleting the key restores the default
+- **Tracking pause:** the ingest reply carries `tracking: paused` while the user paused, and `active` only in reply to an empty batch (an older agent drops a reply with the field). It is left out when the settings cannot be read, so a failure never resumes a paused agent (§4.4)\n- **Layouts:** one key per page, `{version, widgets: [{id, w, h, view, options}]}`. Unknown widget IDs are dropped when read; deleting the key restores the default
 - **Retention (silent):** raw samples older than 90 days are deleted every night by each service's job; rollups and summaries are kept. No UI
 - **Security:** Host allowlist, Origin check, CSRF, rate limit and body limit. Details in [SECURITY.md](SECURITY.md)
 
