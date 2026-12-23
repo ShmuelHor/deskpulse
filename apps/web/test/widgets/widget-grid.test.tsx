@@ -352,6 +352,16 @@ describe('WidgetGrid editing', () => {
     expect(titles()).toContain('CPU');
   });
 
+  it('draws grid guides only in edit mode, hidden from assistive technology', async () => {
+    render();
+    await screen.findByText('body cpu ring 1x1');
+    expect(screen.queryByTestId('grid-guides')).toBeNull();
+
+    await editMode();
+
+    expect(screen.getByTestId('grid-guides').getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('does not save when nothing changed', async () => {
     const { request } = render();
     const user = await editMode();

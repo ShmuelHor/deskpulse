@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../components/button.js';
 import { AddDrawer } from './add-drawer.js';
 import { gridCompactor } from './grid-compactor.js';
+import { GridGuides } from './grid-guides.js';
 import { mirrorColumn, placeWidgets } from './layout-model.js';
 import { ResizeCorner } from './resize-corner.js';
 import type { WidgetGridController } from './use-widget-grid.js';
@@ -46,6 +47,7 @@ const gridSx: SxProps<Theme> = (theme) => {
   const { flip } = theme.motionTokens.duration;
   const move = `${flip}ms ${theme.motionTokens.easing}`;
   return {
+    position: 'relative',
     // The library positions items from the physical top-left and only writes a translate, so
     // the layout itself is left to right in every language; each item gets the page's back.
     '& > .react-grid-layout': { position: 'relative', direction: 'ltr' },
@@ -205,6 +207,14 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
       )}
       {/* Always mounted: the width is measured on this element, whatever it shows. */}
       <Box ref={containerRef} sx={gridSx}>
+        {interactive && (
+          <GridGuides
+            columns={columns}
+            rows={Math.max(1, ...placed.map(({ y, h }) => y + h))}
+            rowHeight={ROW_HEIGHT_PX}
+            gap={GAP_PX}
+          />
+        )}
         {grid.loadState === 'error' ? (
           <Alert
             severity="warning"
