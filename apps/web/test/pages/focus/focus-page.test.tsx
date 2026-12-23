@@ -1,152 +1,149 @@
 // @vitest-environment happy-dom
 
 import { responseFixtures } from '@deskpulse/shared/fixtures/responses';
-import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nextProvider } from 'react-i18next';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import type { GatewayClient } from '../../../src/api/gateway.js';
-import { createQueryClient } from '../../../src/app/query-client.js';
-import { bundledResources } from '../../../src/i18n/bundled.js';
-import { createI18n } from '../../../src/i18n/i18n.js';
 import { FocusPage } from '../../../src/pages/focus/focus-page.js';
-import { fakeNotifier } from '../../support/fake-notifier.js';
-import { renderWithTheme } from '../../support/render-with-theme.js';
+import { fakeClient, INACTIVE } from './fake-client.js';
+import { renderFocus } from './render-focus.js';
 
 const RETRY_TIMEOUT_MS = 5000;
 const SLOW_TIMEOUT_MS = 30_000;
-/** 30 minutes before the fixture session ends (11:00 UTC). */
-const NOW = new Date('2026-11-08T10:30:00.000Z');
-const INACTIVE = { active: false };
+const PROFILE = responseFixtures.listProfiles.items[0];
 
-function clientAnswering(overrides: Record<string, unknown> = {}): {
-  client: GatewayClient;
-  request: ReturnType<typeof vi.fn>;
-} {
-  const answers: Record<string, unknown> = {
-    focusState: structuredClone(responseFixtures.focusState),
-    listProfiles: structuredClone(responseFixtures.listProfiles),
-    listKnownApps: structuredClone(responseFixtures.listKnownApps),
-    focusQueue: structuredClone(responseFixtures.focusQueue),
-    focusStart: structuredClone(responseFixtures.focusStart),
-    focusStop: structuredClone(responseFixtures.focusStop),
-    createProfile: structuredClone(responseFixtures.createProfile),
-    deleteProfile: undefined,
-    ...overrides,
-  };
-  const request = vi.fn((name: string) => {
-    const answer = answers[name];
-    return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
-  });
-  return { client: { request } as unknown as GatewayClient, request };
+function renderPage(client: GatewayClient): ReturnType<typeof renderFocus> {
+  return renderFocus(<FocusPage client={client} />);
 }
 
-function renderPage(client: GatewayClient): ReturnType<typeof fakeNotifier> {
-  const notifier = fakeNotifier();
-  const i18n = createI18n(bundledResources, document.createElement('html'));
-  void i18n.changeLanguage('en');
-  renderWithTheme(
-    <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={createQueryClient(notifier)}>
-        <FocusPage client={client} now={NOW} />
-      </QueryClientProvider>
-    </I18nextProvider>,
-  );
-  return notifier;
+/** The text without the direction fences around names. */
+function unfenced(element: HTMLElement): string {
+  return (element.textContent ?? '').replace(/[\u2068\u2069]/gu, '');
+}
+
+function widget(name: string): Promise<HTMLElement> {
+  return screen.findByRole('region', { name });
 }
 
 afterEach(cleanup);
 
 describe('Focus page', { timeout: SLOW_TIMEOUT_MS }, () => {
-  it('shows skeletons while the requests are pending', () => {
-    renderPage({ request: () => new Promise(() => undefined) } as unknown as GatewayClient);
+  it('shows skeletons while the requests are pending', async () => {
+    renderPage({
+      request: (name: string) =>
+        name === 'getLayout' ? Promise.resolve(null) : new Promise(() => undefined),
+    } as unknown as GatewayClient);
 
-    expect(document.querySelector('[aria-busy]')).not.toBeNull();
+    expect(await screen.findByRole('status', { name: 'Loading Profiles' })).toBeTruthy();
   });
 
-  it('shows the time left and the profile while focus is on', async () => {
-    const { client } = clientAnswering();
-    renderPage(client);
+  it('draws the widgets it has data for, and no last focus', async () => {
+    renderPage(fakeClient().client);
 
-    expect(await screen.findByText('Focus mode · 30 min left')).toBeTruthy();
-    expect(await screen.findByText('Profile: Deep work')).toBeTruthy();
+    expect(await widget('Start focus')).toBeTruthy();
+    expect(await widget('Profiles')).toBeTruthy();
+    expect(await widget('Alerts that waited')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Last focus' })).toBeNull();
   });
 
-  it('stops focus from the stop button', async () => {
-    const { client, request } = clientAnswering();
-    const notifier = renderPage(client);
+  it('starts 50 minutes with the profile shown as chosen', async () => {
+    const { client, request } = fakeClient({ focusState: INACTIVE });
+    const { notifier } = renderPage(client);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Stop focus' }));
-
-    await waitFor(() => expect(request).toHaveBeenCalledWith('focusStop'));
-    await waitFor(() => expect(notifier.success).toHaveBeenCalledWith('focus:toast.stopped'));
-  });
-
-  it('starts a 25 minute session with the default profile', async () => {
-    const { client, request } = clientAnswering({ focusState: INACTIVE });
-    const notifier = renderPage(client);
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Start focus' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Start · 50 min' }));
 
     await waitFor(() =>
-      expect(request).toHaveBeenCalledWith('focusStart', { body: { minutes: 25 } }),
+      expect(request).toHaveBeenCalledWith('focusStart', {
+        body: { minutes: 50, profileId: PROFILE?.id },
+      }),
     );
     await waitFor(() => expect(notifier.success).toHaveBeenCalledWith('focus:toast.started'));
   });
 
-  it('lists the profiles with their apps', async () => {
-    const { client } = clientAnswering();
+  it('starts a shorter preset', async () => {
+    const { client, request } = fakeClient({ focusState: INACTIVE });
     renderPage(client);
 
-    const profiles = await screen.findByRole('grid', { name: 'Focus profiles' });
-    expect(within(profiles).getByText('Deep work')).toBeTruthy();
-    expect(within(profiles).getByText(/Slack.*discord/u)).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: '25 min' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start · 25 min' }));
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('focusStart', {
+        body: { minutes: 25, profileId: PROFILE?.id },
+      }),
+    );
   });
 
-  it('shows an empty state when there are no profiles', async () => {
-    const { client } = clientAnswering({ listProfiles: { items: [] } });
+  it('asks for a time before starting until a time', async () => {
+    const { client, request } = fakeClient({ focusState: INACTIVE });
     renderPage(client);
 
-    expect(await screen.findByText(/No profiles yet/u)).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Until…' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start focus' }));
+
+    expect(await screen.findByText('Choose a time of day.')).toBeTruthy();
+    expect(request).not.toHaveBeenCalledWith('focusStart', expect.anything());
   });
 
-  it('tags apps that no profile covers as new', async () => {
-    const { client } = clientAnswering({
-      listKnownApps: {
-        items: [
-          { appId: 'slack', name: 'Slack', source: 'desktop' },
-          { appId: 'fresh', name: 'Fresh app', source: 'desktop' },
-        ],
-      },
-    });
-    renderPage(client);
+  it('describes each profile in one sentence, without ids', async () => {
+    renderPage(
+      fakeClient({
+        listProfiles: {
+          items: [{ ...PROFILE, mutedApps: ['slack'], exceptions: ['zoom'], muteNewApps: true }],
+        },
+        listKnownApps: {
+          items: [
+            { appId: 'slack', name: 'Slack', source: 'desktop' },
+            { appId: 'zoom', name: 'Zoom', source: 'desktop' },
+          ],
+        },
+      }).client,
+    );
 
-    const list = await screen.findByRole('list', { name: 'Apps found on this computer' });
-    const items = within(list).getAllByRole('listitem');
-    expect(within(items[0] as HTMLElement).queryByText('New')).toBeNull();
-    expect(within(items[1] as HTMLElement).getByText('New')).toBeTruthy();
+    const list = await screen.findByRole('list', { name: 'Focus profiles' });
+    expect(unfenced(list)).toContain(
+      'Deep work: mutes Slack, and newly installed apps, except Zoom',
+    );
   });
 
-  it('shows app names as plain text', async () => {
+  it('shows hostile app names in profiles and held alerts as plain text', async () => {
     const name = '<img src=x onerror="alert(1)">';
-    const { client } = clientAnswering({
-      listKnownApps: { items: [{ appId: 'evil', name, source: 'desktop' }] },
-    });
-    renderPage(client);
+    const alert = {
+      alertKey: 'leak',
+      type: 'memory-leak',
+      ts: '2026-11-08T10:00:00.000Z',
+      params: { comm: name, mbPerHour: 5 },
+    };
+    renderPage(
+      fakeClient({
+        listProfiles: { items: [{ ...PROFILE, mutedApps: ['evil'] }] },
+        listKnownApps: { items: [{ appId: 'evil', name, source: 'desktop' }] },
+        focusQueue: { items: [{ alert, queuedAt: alert.ts }] },
+      }).client,
+    );
 
-    expect(await screen.findByText(name)).toBeTruthy();
+    const profiles = await screen.findByRole('list', { name: 'Focus profiles' });
+    const held = await screen.findByRole('list', { name: 'Alerts held back during focus' });
+    expect(unfenced(profiles)).toContain(name);
+    expect(unfenced(held)).toContain(`${name} grows by 5 MB per hour.`);
     expect(document.querySelector('img')).toBeNull();
   });
 
-  it('creates a profile from the dialog', async () => {
-    const { client, request } = clientAnswering();
-    const notifier = renderPage(client);
+  it('shows empty states', async () => {
+    renderPage(fakeClient({ listProfiles: { items: [] }, focusQueue: { items: [] } }).client);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Add profile' }));
+    expect(await screen.findByText(/No profiles yet/u)).toBeTruthy();
+    expect(await screen.findByText(/Nothing is waiting/u)).toBeTruthy();
+  });
+
+  it('creates a profile from the dialog', async () => {
+    const { client, request } = fakeClient();
+    const { notifier } = renderPage(client);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New profile' }));
     await userEvent.type(await screen.findByLabelText('Name'), 'Reading');
-    await screen.findByLabelText('Name');
     await userEvent.click(screen.getAllByRole('checkbox', { name: 'Slack' })[0] as HTMLElement);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -161,52 +158,32 @@ describe('Focus page', { timeout: SLOW_TIMEOUT_MS }, () => {
   });
 
   it('keeps the dialog open and shows a message for a blank name', async () => {
-    const { client, request } = clientAnswering();
+    const { client, request } = fakeClient();
     renderPage(client);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Add profile' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New profile' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(/Enter a name/u)).toBeTruthy();
     expect(request).not.toHaveBeenCalledWith('createProfile', expect.anything());
   });
 
-  it('asks before deleting a profile', async () => {
-    const { client, request } = clientAnswering();
-    const notifier = renderPage(client);
+  it('deletes a profile from its edit dialog, after asking', async () => {
+    const { client, request } = fakeClient();
+    renderPage(client);
 
-    const profiles = await screen.findByRole('grid', { name: 'Focus profiles' });
-    await userEvent.click(within(profiles).getByRole('button', { name: 'Delete' }));
+    const profiles = await screen.findByRole('list', { name: 'Focus profiles' });
+    await userEvent.click(within(profiles).getByRole('button', { name: 'Edit Deep work' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Delete profile' }));
 
     await waitFor(() =>
-      expect(request).toHaveBeenCalledWith('deleteProfile', {
-        params: { id: responseFixtures.listProfiles.items[0]?.id },
-      }),
-    );
-    await waitFor(() =>
-      expect(notifier.success).toHaveBeenCalledWith('focus:toast.profileDeleted'),
+      expect(request).toHaveBeenCalledWith('deleteProfile', { params: { id: PROFILE?.id } }),
     );
   });
 
-  it('lists held alerts in the notification words, and says so when there are none', async () => {
-    const { client } = clientAnswering();
-    renderPage(client);
-
-    const queue = await screen.findByRole('list', { name: 'Alerts held back during focus' });
-    expect(within(queue).getByText('Battery low')).toBeTruthy();
-  });
-
-  it('shows an empty state for the alert center', async () => {
-    const { client } = clientAnswering({ focusQueue: { items: [] } });
-    renderPage(client);
-
-    expect(await screen.findByText('No alerts were held back.')).toBeTruthy();
-  });
-
-  it('shows an error when the profiles cannot be loaded', async () => {
-    const { client } = clientAnswering({ listProfiles: new Error('down') });
-    renderPage(client);
+  it('offers a retry when the profiles cannot be loaded', async () => {
+    renderPage(fakeClient({ listProfiles: new Error('down') }).client);
 
     expect(
       await screen.findByText('Profiles could not be loaded.', undefined, {

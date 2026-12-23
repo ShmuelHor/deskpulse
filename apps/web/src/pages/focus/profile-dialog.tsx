@@ -1,5 +1,6 @@
 import type { KnownApp, Profile } from '@deskpulse/shared/focus';
 import { zodResolver } from '@hookform/resolvers/zod';
+import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -29,6 +30,8 @@ interface ProfileDialogProps {
   readonly knownApps: readonly KnownApp[];
   readonly saving: boolean;
   readonly onSave: (body: ProfileForm) => void;
+  /** Absent while creating a profile. */
+  readonly onDelete: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -39,6 +42,7 @@ export function ProfileDialog({
   knownApps,
   saving,
   onSave,
+  onDelete,
   onClose,
 }: ProfileDialogProps): React.JSX.Element {
   const { t } = useTranslation('focus');
@@ -80,12 +84,12 @@ export function ProfileDialog({
         <DialogContent>
           <Stack spacing={4} sx={{ paddingBlockStart: 2 }}>
             <TextField
-              label={t('profiles.columns.name')}
+              label={t('dialog.name')}
               register={register('name')}
               error={errors.name === undefined ? undefined : t('form.invalidName')}
             />
-            {checklist('mutedApps', t('profiles.columns.muted'))}
-            {checklist('exceptions', t('profiles.columns.exceptions'))}
+            {checklist('mutedApps', t('dialog.muted'))}
+            {checklist('exceptions', t('dialog.exceptions'))}
             <Controller
               control={control}
               name="muteNewApps"
@@ -94,15 +98,20 @@ export function ProfileDialog({
                   <Switch
                     checked={field.value}
                     onChange={field.onChange}
-                    label={t('profiles.columns.muteNewApps')}
+                    label={t('dialog.muteNewApps')}
                   />
-                  <Typography aria-hidden>{t('profiles.columns.muteNewApps')}</Typography>
+                  <Typography aria-hidden>{t('dialog.muteNewApps')}</Typography>
                 </Stack>
               )}
             />
           </Stack>
         </DialogContent>
         <DialogActions>
+          {onDelete === undefined ? null : (
+            <Box sx={{ marginInlineEnd: 'auto' }}>
+              <Button onClick={onDelete}>{t('delete')}</Button>
+            </Box>
+          )}
           <Button onClick={onClose}>{t('form.cancel')}</Button>
           <Button type="submit" variant="primary" disabled={saving}>
             {t('form.save')}

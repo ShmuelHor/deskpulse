@@ -2,6 +2,8 @@ import type { FocusChange, FocusStart, Profile, ProfileInput } from '@deskpulse/
 import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import type { GatewayClient } from '../../api/gateway.js';
+import { focusStateQuery, sessionAlertsQuery } from './queries.js';
+import { noteSessionEnd } from './session-end.js';
 
 /** Starting or stopping focus changes the state and what is queued. */
 const FOCUS_QUERIES = ['focusState', 'focusQueue'] as const;
@@ -13,7 +15,8 @@ interface ProfileUpdate {
 
 export interface FocusMutations {
   readonly startFocus: UseMutationResult<FocusChange, Error, FocusStart>;
-  readonly stopFocus: UseMutationResult<FocusChange, Error, void>;
+  /** Takes the running session's start time. */
+  readonly stopFocus: UseMutationResult<FocusChange, Error, string>;
   readonly createProfile: UseMutationResult<Profile, Error, ProfileInput>;
   readonly updateProfile: UseMutationResult<Profile, Error, ProfileUpdate>;
   readonly deleteProfile: UseMutationResult<undefined, Error, string>;
@@ -32,7 +35,20 @@ export function useFocusMutations(client: GatewayClient): FocusMutations {
     onSuccess: refresh(FOCUS_QUERIES),
   });
   const stopFocus = useMutation({
-    mutationFn: () => client.request('focusStop'),
+    mutationFn: async (startedAt: string) => {
+      // Stopping empties the queue, so the summary reads it first. A failed read does not
+      // block the stop.
+      await queryClient.prefetchQuery({ ...sessionAlertsQuery(client, startedAt), staleTime: 0 });
+      // Only a session that is still running ends now; it may have been stopped elsewhere.
+      const before = await queryClient
+        .fetchQuery({ ...focusStateQuery(client), staleTime: 0 })
+        .catch(() => undefined);
+      const change = await client.request('focusStop');
+      if (before?.active === true && before.startedAt === startedAt) {
+        noteSessionEnd(queryClient, startedAt, Date.now());
+      }
+      return change;
+    },
     meta: { successMessage: 'focus:toast.stopped' },
     onSuccess: refresh(FOCUS_QUERIES),
   });
