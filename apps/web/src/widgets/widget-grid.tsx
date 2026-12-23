@@ -302,6 +302,7 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
         {message === undefined ? '' : t(`messages.${message.kind}`, { name: nameOf(message.id) })}
       </Box>
       <Snackbar
+        key={grid.removals}
         open={grid.removed !== undefined}
         autoHideDuration={UNDO_MS}
         onClose={(_event, reason): void => {

@@ -68,6 +68,8 @@ export interface WidgetGridController {
   readonly available: readonly WidgetId[];
   /** The widget the undo toast would bring back. */
   readonly removed: RemovedWidget | undefined;
+  /** Counts removals, so each one gets its own full time to be undone. */
+  readonly removals: number;
   readonly message: GridMessage | undefined;
   readonly startEdit: () => void;
   readonly done: () => void;
@@ -107,6 +109,7 @@ export function useWidgetGrid({
   const [draft, setDraft] = useState<readonly LayoutWidget[] | undefined>(undefined);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [removed, setRemoved] = useState<RemovedWidget | undefined>(undefined);
+  const [removals, setRemovals] = useState(0);
   const [message, setMessage] = useState<GridMessage | undefined>(undefined);
   const editing = draft !== undefined;
 
@@ -194,6 +197,7 @@ export function useWidgetGrid({
         const result = removeWidget(widgets, id);
         change(() => result.widgets);
         setRemoved(result.removed);
+        setRemovals((count) => count + 1);
         notify('removed', id);
         return;
       }
@@ -236,6 +240,7 @@ export function useWidgetGrid({
     drawerOpen,
     available,
     removed,
+    removals,
     message,
     startEdit,
     done,
@@ -244,7 +249,10 @@ export function useWidgetGrid({
         leave();
       }
     },
-    reset: (): void => change(() => [...defaults]),
+    reset: (): void => {
+      change(() => [...defaults]);
+      setRemoved(undefined);
+    },
     toggleDrawer: (): void => setDrawerOpen((open) => !open),
     add: (id, before): void => {
       change((list) => {
