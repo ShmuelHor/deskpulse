@@ -224,6 +224,26 @@ describe('WidgetGrid reading', () => {
     ).toBeTruthy();
   });
 
+  it('draws a layout with a gap as the model places it', async () => {
+    render({
+      saved: {
+        version: 1,
+        widgets: [
+          { id: 'network', w: 3, h: 1 },
+          { id: 'active-time', w: 2, h: 1 },
+          { id: 'cpu', w: 1, h: 1 },
+          { id: 'memory', w: 1, h: 1 },
+        ],
+      },
+    });
+
+    await screen.findByText('body memory ring 1x1');
+    const rowOf = (name: string): string | undefined =>
+      tile(name).parentElement?.style.transform.split(',')[1];
+    await waitFor(() => expect(rowOf('Memory')).toBe(rowOf('CPU')));
+    expect(rowOf('Memory')).not.toBe(rowOf('Network'));
+  });
+
   it('does not show a widget the page has no body for', async () => {
     render({ sources: readySources(['cpu']) });
 

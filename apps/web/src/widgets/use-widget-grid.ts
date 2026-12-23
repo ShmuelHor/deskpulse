@@ -13,7 +13,6 @@ import { defaultLayout } from './default-layouts.js';
 import type { KeyCommand } from './keyboard.js';
 import {
   addWidget,
-  insertionIndex,
   moveTarget,
   moveWidget,
   placeWidgets,
@@ -72,7 +71,8 @@ export interface WidgetGridController {
   readonly cancel: () => void;
   readonly reset: () => void;
   readonly toggleDrawer: () => void;
-  readonly add: (id: WidgetId, index?: number) => void;
+  /** Adds a widget before another one, or at the end. */
+  readonly add: (id: WidgetId, before?: WidgetId) => void;
   readonly remove: (id: WidgetId) => void;
   readonly undoRemove: () => void;
   readonly dismissUndo: () => void;
@@ -82,8 +82,6 @@ export interface WidgetGridController {
   /** A drag or resize ended: the new reading order of the shown widgets. */
   readonly commitOrder: (order: readonly string[]) => void;
   readonly commitSize: (id: WidgetId, size: WidgetSize) => void;
-  /** Where in the layout's order a widget dropped at a cell goes (for `add`). */
-  readonly indexAt: (x: number, y: number) => number;
   readonly runKey: (id: WidgetId, command: KeyCommand) => void;
 }
 
@@ -233,8 +231,11 @@ export function useWidgetGrid({
     cancel: leave,
     reset: (): void => change(() => [...defaults]),
     toggleDrawer: (): void => setDrawerOpen((open) => !open),
-    add: (id, index): void => {
-      change((list) => addWidget(list, id, index));
+    add: (id, before): void => {
+      change((list) => {
+        const at = list.findIndex((item) => item.id === before);
+        return addWidget(list, id, at < 0 ? undefined : at);
+      });
       notify('added', id);
     },
     remove: (id): void => runKey(id, { type: 'remove' }),
@@ -250,12 +251,6 @@ export function useWidgetGrid({
     pickSize: resizeTo,
     commitOrder: (order): void => change((list) => reorder(list, order)),
     commitSize: (id, size): void => change((list) => resizeWidget(list, id, size)),
-    indexAt: (x, y): number => {
-      const before = placed[insertionIndex(placed, x, y)]?.widget.id;
-      return before === undefined
-        ? widgets.length
-        : widgets.findIndex((item) => item.id === before);
-    },
     runKey,
   };
 }

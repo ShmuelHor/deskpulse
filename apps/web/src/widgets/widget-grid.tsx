@@ -1,3 +1,4 @@
+import { GRID_COLUMNS } from '@deskpulse/shared/layouts/layout';
 import { WidgetId } from '@deskpulse/shared/layouts/widget-catalog';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -16,7 +17,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '../components/button.js';
 import { AddDrawer } from './add-drawer.js';
-import { mirrorColumn, placeWidgets, readingOrder } from './layout-model.js';
+import { gridCompactor } from './grid-compactor.js';
+import { mirrorColumn, placeWidgets } from './layout-model.js';
 import { ResizeCorner } from './resize-corner.js';
 import type { WidgetGridController } from './use-widget-grid.js';
 import { WidgetMenu } from './widget-menu.js';
@@ -89,8 +91,8 @@ function widgetIdOf(value: string): WidgetId | undefined {
 export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): React.JSX.Element {
   const { t } = useTranslation('widgets');
   const { width, containerRef } = useContainerWidth();
-  // The grid library keeps its own copy of the layout while an item moves; bumping this key
-  // makes it start again from ours once a drag or resize is decided, whatever we decided.
+  // The grid library keeps its own copy of the layout while an item moves, and only takes ours
+  // back when ours changes. Bumping this key drops its copy after a change we refused.
   const [revision, setRevision] = useState(0);
   const [sizing, setSizing] = useState<Sizing | undefined>(undefined);
   const [menu, setMenu] = useState<OpenMenu | undefined>(undefined);
@@ -109,9 +111,15 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
           y,
           w,
           h,
+          maxH: GRID_COLUMNS,
         }),
       ),
     [placed, rtl, columns],
+  );
+  const resizing = useRef(false);
+  const compactor = useMemo(
+    () => gridCompactor({ committed: placed, rtl, isResizing: () => resizing.current }),
+    [placed, rtl],
   );
   // The grid library only knows left to right: in Hebrew the layout is mirrored on the way
   // in and out, and the resize handle sits on the other corner.
@@ -140,11 +148,6 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
     [interactive, handle],
   );
 
-  const logical = (item: LayoutItem): { id: string; x: number; y: number } => ({
-    id: item.i,
-    x: rtl ? mirrorColumn(item.x, item.w, columns) : item.x,
-    y: item.y,
-  });
   const dropConfig = useMemo(
     () => ({
       enabled: interactive,
@@ -168,14 +171,9 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
     );
   }
 
-  const finishMove = (items: Layout): void => {
-    grid.commitOrder(readingOrder(items.map(logical)));
-    setRevision((current) => current + 1);
-  };
-
-  const finishResize = (items: Layout, item: LayoutItem | null): void => {
+  const finishResize = (item: LayoutItem | null): void => {
+    resizing.current = false;
     setSizing(undefined);
-    finishMove(items);
     const id = item === null ? undefined : widgetIdOf(item.i);
     const shown = placed.find((candidate) => candidate.widget.id === id);
     if (item === null || id === undefined || shown === undefined) {
@@ -187,6 +185,7 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
       h: item.h === shown.h ? shown.widget.h : item.h,
     };
     grid.pickSize(id, next);
+    setRevision((current) => current + 1);
   };
 
   const message = grid.message;
@@ -228,17 +227,23 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
           dragConfig={dragConfig}
           resizeConfig={resizeConfig}
           dropConfig={dropConfig}
-          onDragStop={(items): void => finishMove(items)}
+          compactor={compactor}
+          onDragStop={(items): void => grid.commitOrder(items.map((item) => item.i))}
+          onResizeStart={(): void => {
+            resizing.current = true;
+          }}
           onResize={(_items, _before, item): void => {
             const id = item === null ? undefined : widgetIdOf(item.i);
             setSizing(item === null || id === undefined ? undefined : { id, w: item.w, h: item.h });
           }}
-          onResizeStop={(items, _before, item): void => finishResize(items, item)}
-          onDrop={(_items, item): void => {
+          onResizeStop={(_items, _before, item): void => finishResize(item)}
+          onDrop={(items, item): void => {
             const id = dropping.current;
             dropping.current = undefined;
             if (id !== undefined && item !== undefined) {
-              grid.add(id, grid.indexAt(logical(item).x, item.y));
+              // The compactor keeps the items in reading order, the dropped one included.
+              const after = items[items.findIndex((other) => other.i === item.i) + 1];
+              grid.add(id, after === undefined ? undefined : widgetIdOf(after.i));
             }
           }}
         >

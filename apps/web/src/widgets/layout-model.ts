@@ -11,8 +11,8 @@ import {
 } from './widget-registry.js';
 
 /** Where a widget sits on the grid, in cells counted from the start edge (the right in Hebrew). */
-export interface PlacedWidget {
-  readonly widget: LayoutWidget;
+export interface PlacedWidget<T extends WidgetSize = LayoutWidget> {
+  readonly widget: T;
   readonly x: number;
   readonly y: number;
   /** The width after the grid's column count is applied: a 4-wide tile is 2 wide in 2 columns. */
@@ -30,7 +30,7 @@ export interface RemovedWidget {
 }
 
 function collides(
-  placed: readonly PlacedWidget[],
+  placed: readonly Omit<PlacedWidget<WidgetSize>, 'widget'>[],
   x: number,
   y: number,
   size: WidgetSize,
@@ -49,8 +49,11 @@ function collides(
  * order. A widget never lands before an earlier one, so the order is the whole layout: sorting
  * the result by row and column gives the order back, and placing that again changes nothing.
  */
-export function placeWidgets(widgets: readonly LayoutWidget[], columns: number): PlacedWidget[] {
-  const placed: PlacedWidget[] = [];
+export function placeWidgets<T extends WidgetSize>(
+  widgets: readonly T[],
+  columns: number,
+): PlacedWidget<T>[] {
+  const placed: PlacedWidget<T>[] = [];
   let cursor = 0;
   for (const widget of widgets) {
     const size = { w: Math.min(widget.w, columns), h: widget.h };
@@ -239,6 +242,30 @@ export function moveTarget(
 export function insertionIndex(placed: readonly PlacedWidget[], x: number, y: number): number {
   const index = placed.findIndex((item) => item.y > y || (item.y === y && item.x >= x));
   return index < 0 ? placed.length : index;
+}
+
+/**
+ * The order while a tile is held over a cell. It takes the place of the tile under that cell,
+ * or goes by reading order over an empty one. Measured against the layout from before the drag,
+ * so the same cell always gives the same order and tiles do not swap back and forth.
+ * `movedId` may be new to the layout: a tile dragged in from the add drawer.
+ */
+export function dragOrder(
+  placed: readonly PlacedWidget[],
+  movedId: string,
+  cell: { readonly x: number; readonly y: number },
+): string[] {
+  const ids = placed.map((item): string => item.widget.id);
+  const under = placed.findIndex(
+    ({ x, y, w, h }) => cell.x >= x && cell.x < x + w && cell.y >= y && cell.y < y + h,
+  );
+  if (under >= 0 && ids[under] === movedId) {
+    return ids;
+  }
+  const others = placed.filter((item) => item.widget.id !== movedId);
+  const order = others.map((item): string => item.widget.id);
+  order.splice(under >= 0 ? under : insertionIndex(others, cell.x, cell.y), 0, movedId);
+  return order;
 }
 
 /** Whether two layouts show the same widgets, sizes, views and options in the same order. */
