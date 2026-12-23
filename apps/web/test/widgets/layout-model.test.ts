@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addWidget,
+  decideResize,
   insertionIndex,
   mirrorColumn,
   moveTarget,
   moveWidget,
+  type PlacedWidget,
   placeWidgets,
   readingOrder,
   removeWidget,
@@ -263,5 +265,57 @@ describe('sameLayout', () => {
         [widget('disk', 1, 1), widget('cpu', 1, 1)],
       ),
     ).toBe(false);
+  });
+});
+
+describe('decideResize', () => {
+  const shownAt = (widget: LayoutWidget, columns: number): PlacedWidget => {
+    const [item] = placeWidgets([widget], columns);
+    if (item === undefined) {
+      throw new Error('nothing placed');
+    }
+    return item;
+  };
+
+  it('takes a size the content fits', () => {
+    const shown = shownAt({ id: 'cpu', w: 1, h: 1 }, 4);
+
+    expect(decideResize(shown, { w: 2, h: 1 }, 4)).toEqual({
+      type: 'resize',
+      size: { w: 2, h: 1 },
+    });
+  });
+
+  it('refuses a size that would cut the content', () => {
+    const shown = shownAt({ id: 'needs-attention', w: 4, h: 1 }, 4);
+
+    expect(decideResize(shown, { w: 1, h: 1 }, 4)).toEqual({ type: 'refused' });
+  });
+
+  it('keeps a saved width that was only squeezed to the columns', () => {
+    const shown = shownAt({ id: 'cpu', w: 4, h: 1 }, 2);
+
+    expect(decideResize(shown, { w: 2, h: 2 }, 2)).toEqual({
+      type: 'resize',
+      size: { w: 4, h: 2 },
+    });
+  });
+
+  it('steps from the drawn width in a small window', () => {
+    const shown = shownAt({ id: 'cpu', w: 4, h: 1 }, 2);
+
+    expect(decideResize(shown, { w: 1, h: 1 }, 2)).toEqual({
+      type: 'resize',
+      size: { w: 1, h: 1 },
+    });
+  });
+
+  it('changes nothing beyond the last column', () => {
+    expect(decideResize(shownAt({ id: 'cpu', w: 2, h: 1 }, 2), { w: 3, h: 1 }, 2)).toEqual({
+      type: 'unchanged',
+    });
+    expect(decideResize(shownAt({ id: 'cpu', w: 4, h: 1 }, 4), { w: 5, h: 1 }, 4)).toEqual({
+      type: 'unchanged',
+    });
   });
 });

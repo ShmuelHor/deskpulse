@@ -175,17 +175,13 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
     resizing.current = false;
     setSizing(undefined);
     const id = item === null ? undefined : widgetIdOf(item.i);
-    const shown = placed.find((candidate) => candidate.widget.id === id);
-    if (item === null || id === undefined || shown === undefined) {
+    if (item === null || id === undefined) {
       return;
     }
-    // A side that was only squeezed to the column count keeps its saved size.
-    const next = {
-      w: item.w === shown.w ? shown.widget.w : item.w,
-      h: item.h === shown.h ? shown.widget.h : item.h,
-    };
-    grid.pickSize(id, next);
-    setRevision((current) => current + 1);
+    // Refused, so our layout stays as it was and the library has to be made to take it again.
+    if (grid.commitResize(id, { w: item.w, h: item.h }) === 'refused') {
+      setRevision((current) => current + 1);
+    }
   };
 
   const message = grid.message;

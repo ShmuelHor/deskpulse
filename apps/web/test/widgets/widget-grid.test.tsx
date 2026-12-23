@@ -135,11 +135,28 @@ function hebrew(key: string): string {
   return i18n.t(key, { ns: 'widgets' });
 }
 
+const SMALL_WIDTH_PX = 900;
+
+/** happy-dom has no real window size, so the column query is answered for it. */
+function stubWindowWidth(width: number): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: width >= Number(/min-width:(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  }));
+}
+
 const tile = (name: string): HTMLElement => screen.getByRole('region', { name });
 const titles = (): string[] =>
   screen.getAllByRole('region').map((element) => element.getAttribute('aria-label') ?? '');
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('WidgetGrid reading', () => {
   it('shows the default layout when the page was never arranged', async () => {
@@ -401,6 +418,39 @@ describe('WidgetGrid editing', () => {
 
     await screen.findByText('body cpu ring 1x1');
     expect(screen.queryByRole('button', { name: 'Options for CPU' })).toBeNull();
+  });
+});
+
+describe('WidgetGrid in 2 columns', () => {
+  async function pressInSmallWindow(
+    saved: Layout,
+    keys: string,
+  ): Promise<{ request: Harness['request']; said: string }> {
+    stubWindowWidth(SMALL_WIDTH_PX);
+    const { request } = render({ saved, sources: readySources(['cpu']) });
+    const user = await editMode();
+    tile('CPU').focus();
+    await user.keyboard(keys);
+    const said = screen.getByRole('status', { hidden: true }).textContent ?? '';
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    return { request, said };
+  }
+
+  const wide: Layout = { version: 1, widgets: [{ id: 'cpu', w: 4, h: 1 }] };
+
+  it('shrinks from the drawn width, so the tile visibly changes', async () => {
+    const { request, said } = await pressInSmallWindow(wide, '{Shift>}{ArrowLeft}{/Shift}');
+
+    expect(said).toBe('CPU resized');
+    await waitFor(() => expect(saveBody(request)).toBeDefined());
+    expect(saveBody(request)?.widgets).toEqual([{ id: 'cpu', w: 1, h: 1 }]);
+  });
+
+  it('keeps the saved width and says nothing when the row is already full', async () => {
+    const { request, said } = await pressInSmallWindow(wide, '{Shift>}{ArrowRight}{/Shift}');
+
+    expect(said).toBe('');
+    expect(request.mock.calls.map(([name]) => name)).not.toContain('saveLayout');
   });
 });
 

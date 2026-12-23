@@ -4,6 +4,7 @@ import type { WidgetId } from '@deskpulse/shared/layouts/widget-catalog';
 import { newWidget } from './default-layouts.js';
 import {
   definitionOf,
+  fitsContent,
   growToFit,
   optionsOf,
   requirementOf,
@@ -161,8 +162,8 @@ export function resizeWidget(
   id: WidgetId,
   size: WidgetSize,
 ): LayoutWidget[] {
-  const w = Math.max(1, Math.min(size.w, GRID_COLUMNS));
-  const h = Math.max(1, Math.min(size.h, GRID_COLUMNS));
+  const w = clamp(size.w, GRID_COLUMNS);
+  const h = clamp(size.h, GRID_COLUMNS);
   return replace(widgets, id, (widget) => ({ ...widget, w, h }));
 }
 
@@ -233,6 +234,48 @@ export function moveTarget(
       current.x >= item.x && current.x < item.x + item.w && row >= item.y && row < item.y + item.h,
   );
   return target < 0 ? undefined : target;
+}
+
+/** What becomes of a size the user asked for. */
+export type ResizeDecision =
+  | { readonly type: 'unchanged' }
+  | { readonly type: 'refused' }
+  | { readonly type: 'resize'; readonly size: WidgetSize };
+
+/** A new saved size: nothing to do, refused when it would cut the content, or taken. */
+export function decideSize(widget: LayoutWidget, size: WidgetSize): ResizeDecision {
+  const w = clamp(size.w, GRID_COLUMNS);
+  const h = clamp(size.h, GRID_COLUMNS);
+  if (w === widget.w && h === widget.h) {
+    return { type: 'unchanged' };
+  }
+  const shrinks = w < widget.w || h < widget.h;
+  if (shrinks && !fitsContent({ w, h }, requirementOf(widget))) {
+    return { type: 'refused' };
+  }
+  return { type: 'resize', size: { w, h } };
+}
+
+/**
+ * A corner drag or Shift + arrow, which work on the drawn size. A side that stays as drawn
+ * keeps its saved size, so a 4-wide tile squeezed into 2 columns stays 4 wide. It only ever
+ * decides a size: a resize never reorders.
+ */
+export function decideResize(
+  shown: PlacedWidget,
+  wanted: WidgetSize,
+  columns: number,
+): ResizeDecision {
+  const w = clamp(wanted.w, columns);
+  const h = clamp(wanted.h, GRID_COLUMNS);
+  return decideSize(shown.widget, {
+    w: w === shown.w ? shown.widget.w : w,
+    h: h === shown.h ? shown.widget.h : h,
+  });
+}
+
+function clamp(cells: number, max: number): number {
+  return Math.max(1, Math.min(cells, max));
 }
 
 /**

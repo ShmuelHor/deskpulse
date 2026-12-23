@@ -13,10 +13,13 @@ import { defaultLayout } from './default-layouts.js';
 import type { KeyCommand } from './keyboard.js';
 import {
   addWidget,
+  decideResize,
+  decideSize,
   moveTarget,
   moveWidget,
   placeWidgets,
   type RemovedWidget,
+  type ResizeDecision,
   removeWidget,
   reorder,
   resizeWidget,
@@ -28,7 +31,7 @@ import {
 import { useSaveLayout } from './mutations.js';
 import { layoutQuery } from './queries.js';
 import { useGridColumns } from './use-grid-columns.js';
-import { fitsContent, requirementOf, type WidgetSize } from './widget-registry.js';
+import type { WidgetSize } from './widget-registry.js';
 import type { WidgetSources } from './widget-types.js';
 
 /** A short thing the grid tells the user, shown on screen and read out by a screen reader. */
@@ -79,9 +82,10 @@ export interface WidgetGridController {
   readonly pickView: (id: WidgetId, view: string) => void;
   readonly pickOption: (id: WidgetId, key: string, value: boolean) => void;
   readonly pickSize: (id: WidgetId, size: WidgetSize) => void;
-  /** A drag or resize ended: the new reading order of the shown widgets. */
+  /** A drag ended: the new reading order of the shown widgets. */
   readonly commitOrder: (order: readonly string[]) => void;
-  readonly commitSize: (id: WidgetId, size: WidgetSize) => void;
+  /** A corner drag ended at this drawn size. The order is left alone. */
+  readonly commitResize: (id: WidgetId, drawn: WidgetSize) => ResizeDecision['type'];
   readonly runKey: (id: WidgetId, command: KeyCommand) => void;
 }
 
@@ -159,22 +163,25 @@ export function useWidgetGrid({
     save.mutate(draft, { onSuccess: leave });
   }, [draft, stored, save, leave]);
 
-  const resizeTo = useCallback(
-    (id: WidgetId, size: WidgetSize): void => {
-      const current = widgets.find((widget) => widget.id === id);
-      if (current === undefined) {
-        return;
-      }
-      const next = { ...current, ...size };
-      const shrinks = size.w < current.w || size.h < current.h;
-      if (shrinks && !fitsContent(size, requirementOf(current))) {
+  const applyResize = useCallback(
+    (id: WidgetId, decision: ResizeDecision): ResizeDecision['type'] => {
+      if (decision.type === 'refused') {
         notify('wontFit', id);
-        return;
+      } else if (decision.type === 'resize') {
+        change((list) => resizeWidget(list, id, decision.size));
+        notify('resized', id);
       }
-      change((list) => resizeWidget(list, id, next));
-      notify('resized', id);
+      return decision.type;
     },
-    [widgets, change, notify],
+    [change, notify],
+  );
+
+  const commitResize = useCallback(
+    (id: WidgetId, drawn: WidgetSize): ResizeDecision['type'] => {
+      const item = placed.find((candidate) => candidate.widget.id === id);
+      return item === undefined ? 'unchanged' : applyResize(id, decideResize(item, drawn, columns));
+    },
+    [placed, columns, applyResize],
   );
 
   const runKey = useCallback(
@@ -203,13 +210,13 @@ export function useWidgetGrid({
         return;
       }
       if (command.type === 'resize') {
-        const current = placed.find((item) => item.widget.id === id)?.widget;
+        const current = placed.find((item) => item.widget.id === id);
         if (current !== undefined) {
-          resizeTo(id, { w: current.w + command.dw, h: current.h + command.dh });
+          commitResize(id, { w: current.w + command.dw, h: current.h + command.dh });
         }
       }
     },
-    [widgets, placed, change, notify, resizeTo],
+    [widgets, placed, change, notify, commitResize],
   );
 
   return {
@@ -248,9 +255,14 @@ export function useWidgetGrid({
     dismissUndo: (): void => setRemoved(undefined),
     pickView: (id, view): void => change((list) => setView(list, id, view)),
     pickOption: (id, key, value): void => change((list) => setOption(list, id, key, value)),
-    pickSize: resizeTo,
+    pickSize: (id, size): void => {
+      const current = widgets.find((widget) => widget.id === id);
+      if (current !== undefined) {
+        applyResize(id, decideSize(current, size));
+      }
+    },
     commitOrder: (order): void => change((list) => reorder(list, order)),
-    commitSize: (id, size): void => change((list) => resizeWidget(list, id, size)),
+    commitResize,
     runKey,
   };
 }
