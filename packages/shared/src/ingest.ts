@@ -81,12 +81,19 @@ export const Sample = z.discriminatedUnion('kind', [
 ]);
 export type Sample = z.infer<typeof Sample>;
 
-/** `POST /v1/ingest`: one batch from the agent's buffer (SPEC §4.3). */
+/**
+ * `POST /v1/ingest`: one batch from the agent's buffer (SPEC §4.3). A paused
+ * agent sends it empty, to hear when to resume (SPEC §4.4).
+ */
 export const IngestBatch = z.strictObject({
   agentVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/),
-  samples: z.array(Sample).min(1).max(LIMITS.ingestSamples),
+  samples: z.array(Sample).max(LIMITS.ingestSamples),
 });
 export type IngestBatch = z.infer<typeof IngestBatch>;
+
+/** Whether the user paused tracking, as the gateway tells the agent. */
+export const TrackingState = z.enum(['paused', 'active']);
+export type TrackingState = z.infer<typeof TrackingState>;
 
 /** The focus decisions for this batch's alerts go back to the agent (SPEC §3 ingest flow). */
 export const IngestResult = z.strictObject({
@@ -96,5 +103,11 @@ export const IngestResult = z.strictObject({
   degraded: z.array(ServiceName).max(ServiceName.options.length),
   /** Absent when the gateway has no mute decision (for example focus is degraded). */
   mute: MuteDirective.optional(),
+  /**
+   * Absent means no change: the agent keeps what it last heard. The gateway sends `paused`
+   * while the user paused, and `active` only in reply to an empty batch, because an agent
+   * that predates this field drops any reply that carries it.
+   */
+  tracking: TrackingState.optional(),
 });
 export type IngestResult = z.infer<typeof IngestResult>;
