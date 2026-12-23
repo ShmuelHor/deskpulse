@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
@@ -24,6 +24,15 @@ function renderBanners(client: QueryClient): ReturnType<typeof createI18n> {
   return i18n;
 }
 
+/** Runs a query with a subscriber, as a page on screen does. */
+async function runOnScreen(client: QueryClient, queryFn: () => Promise<string>): Promise<void> {
+  await act(async () => {
+    const observer = new QueryObserver(client, { queryKey: ['down'], queryFn, retry: false });
+    observer.subscribe(() => undefined);
+    await client.fetchQuery({ queryKey: ['down'], queryFn, retry: false }).catch(() => undefined);
+  });
+}
+
 afterEach(cleanup);
 
 describe('ShellBanners', () => {
@@ -36,17 +45,14 @@ describe('ShellBanners', () => {
   it('appears when a request fails for lack of an answer, and says what data is on screen', async () => {
     const client = new QueryClient();
     client.setQueryData(['ok'], 'data', { updatedAt: DATA_TIME_MS });
+    new QueryObserver(client, {
+      queryKey: ['ok'],
+      queryFn: () => 'data',
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => undefined);
     const i18n = renderBanners(client);
 
-    await act(async () => {
-      await client
-        .fetchQuery({
-          queryKey: ['down'],
-          queryFn: () => Promise.reject(new TypeError('Failed to fetch')),
-          retry: false,
-        })
-        .catch(() => undefined);
-    });
+    await runOnScreen(client, () => Promise.reject(new TypeError('Failed to fetch')));
 
     const banner = await screen.findByRole('status');
     expect(banner.textContent).toContain(i18n.t('offline.title', { ns: 'shell', lng: 'he' }));
@@ -60,9 +66,7 @@ describe('ShellBanners', () => {
     const queryFn = (): Promise<string> =>
       answering ? Promise.resolve('back') : Promise.reject(new TypeError('Failed to fetch'));
     const i18n = renderBanners(client);
-    await act(async () => {
-      await client.fetchQuery({ queryKey: ['down'], queryFn, retry: false }).catch(() => undefined);
-    });
+    await runOnScreen(client, queryFn);
     answering = true;
 
     await user.click(

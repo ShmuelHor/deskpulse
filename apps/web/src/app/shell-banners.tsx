@@ -29,6 +29,7 @@ export function ShellBanners(): React.JSX.Element | null {
         label: t('offline.retry'),
         onClick: (): void => {
           void queryClient.refetchQueries({
+            type: 'active',
             predicate: (query) =>
               query.state.status === 'error' && isUnreachableError(query.state.error),
           });

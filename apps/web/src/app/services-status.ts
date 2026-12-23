@@ -25,9 +25,13 @@ function failedUnreachable(query: Query): boolean {
   return query.state.status === 'error' && isUnreachableError(query.state.error);
 }
 
-/** Reads the query cache: is anything failing for lack of an answer, and how old is the freshest data? */
+/**
+ * Reads the queries something on screen uses: is any failing for lack of an
+ * answer, and how old is their freshest data? Inactive entries (a hover
+ * prefetch, a page the user left) say nothing about what is shown.
+ */
 export function servicesStatusOf(cache: QueryCache): ServicesStatus {
-  const queries = cache.getAll();
+  const queries = cache.getAll().filter((query) => query.isActive());
   if (!queries.some(failedUnreachable)) {
     return REACHABLE;
   }
