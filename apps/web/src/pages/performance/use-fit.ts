@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 interface Fit {
   /** Goes on the element whose content must fit. */
@@ -24,8 +25,10 @@ export function useFit(levels: number, inputs: unknown): Fit {
       return;
     }
     let fontLoads = 0;
+    // Rendered at once: these callbacks run before the paint, and a later render would show
+    // one frame of content that does not fit.
     const measure = (): void =>
-      setBox(`${element.clientWidth}x${element.clientHeight}x${fontLoads}`);
+      flushSync(() => setBox(`${element.clientWidth}x${element.clientHeight}x${fontLoads}`));
     const onFonts = (): void => {
       fontLoads += 1;
       measure();
