@@ -17,7 +17,6 @@ function bind(db: Kysely<SystemDatabase>): SystemTransaction {
     insertProcesses: (entries) => samples.insertProcesses(db, entries),
     processPeaks: (startMs, endMs) => samples.processPeaks(db, startMs, endMs),
     rssHistory: (keys, startMs, endMs) => samples.rssHistory(db, keys, startMs, endMs),
-    pruneBefore: (cutoffMs) => samples.pruneBefore(db, cutoffMs),
     pressurePoints: (startMs, endMs, limit) => samples.pressurePoints(db, startMs, endMs, limit),
     openIncidents: () => incidents.openIncidents(db),
     saveIncidents: (entries) => incidents.saveIncidents(db, entries),

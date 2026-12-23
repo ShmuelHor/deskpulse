@@ -2,11 +2,10 @@ import { Alert } from '@deskpulse/shared/alerts';
 import { describe, expect, it } from 'vitest';
 
 import type { SampleBatch } from '../../src/contracts.js';
-import { RETENTION_MS, recordSamples } from '../../src/use-cases/record-samples.js';
+import { recordSamples } from '../../src/use-cases/record-samples.js';
 import { createMemoryStore } from '../memory-store.js';
 import { at, pressure, pressureRun, process, processes, THRESHOLDS, thermal } from '../samples.js';
 
-const NOW_MS = Date.parse('2026-11-08T10:00:00.000Z');
 const HIGH_CPU = 60;
 const LOW_CPU = 5;
 const GIB = 1_073_741_824;
@@ -36,7 +35,7 @@ describe('recordSamples', () => {
       pressure('09:00:15', LOW_CPU),
     ];
 
-    const result = await recordSamples(store, batch(samples), NOW_MS);
+    const result = await recordSamples(store, batch(samples));
 
     expect(result).toEqual({ accepted: 4, late: 0, alerts: [] });
     expect(store.state().incidents).toEqual([]);
@@ -45,16 +44,8 @@ describe('recordSamples', () => {
   it('opens exactly one incident and one alert for sustained load, across batches', async () => {
     const store = createMemoryStore();
 
-    const first = await recordSamples(
-      store,
-      batch(pressureRun('09:00:00', '09:00:55', HIGH_CPU)),
-      NOW_MS,
-    );
-    const second = await recordSamples(
-      store,
-      batch(pressureRun('09:01:00', '09:01:55', HIGH_CPU)),
-      NOW_MS,
-    );
+    const first = await recordSamples(store, batch(pressureRun('09:00:00', '09:00:55', HIGH_CPU)));
+    const second = await recordSamples(store, batch(pressureRun('09:01:00', '09:01:55', HIGH_CPU)));
 
     const { incidents } = store.state();
     expect(incidents).toHaveLength(1);
@@ -71,8 +62,8 @@ describe('recordSamples', () => {
     const store = createMemoryStore();
     const samples = pressureRun('09:00:00', '09:00:55', HIGH_CPU);
 
-    await recordSamples(store, batch(samples), NOW_MS);
-    const retry = await recordSamples(store, batch(samples), NOW_MS);
+    await recordSamples(store, batch(samples));
+    const retry = await recordSamples(store, batch(samples));
 
     expect(retry).toEqual({ accepted: 0, late: samples.length, alerts: [] });
     expect(store.state().incidents).toHaveLength(1);
@@ -91,7 +82,7 @@ describe('recordSamples', () => {
       pressure('09:00:35', LOW_CPU),
     ];
 
-    await recordSamples(store, batch(samples), NOW_MS);
+    await recordSamples(store, batch(samples));
 
     const [incident] = store.state().incidents;
     expect(incident?.endMs).toBe(Date.parse(at('09:00:35')));
@@ -105,11 +96,10 @@ describe('recordSamples', () => {
     const store = createMemoryStore();
     const strict = { ...THRESHOLDS, cpu: 4 };
 
-    await recordSamples(
-      store,
-      { thresholds: strict, samples: pressureRun('09:00:00', '09:00:30', LOW_CPU) },
-      NOW_MS,
-    );
+    await recordSamples(store, {
+      thresholds: strict,
+      samples: pressureRun('09:00:00', '09:00:30', LOW_CPU),
+    });
 
     expect(store.state().incidents.map((incident) => incident.type)).toEqual(['cpu']);
   });
@@ -121,7 +111,7 @@ describe('recordSamples', () => {
       thermal('09:00:00', HOT_C),
     ];
 
-    const result = await recordSamples(store, batch(samples), NOW_MS);
+    const result = await recordSamples(store, batch(samples));
 
     expect(result.alerts.map((alert) => alert.type)).toEqual(['memory-critical', 'thermal']);
   });
@@ -141,7 +131,7 @@ describe('recordSamples', () => {
       ]);
     });
 
-    const result = await recordSamples(store, batch(samples), NOW_MS);
+    const result = await recordSamples(store, batch(samples));
 
     expect(result.alerts.map((alert) => alert.alertKey)).toEqual([
       `system:memory-leak:${LEAK_PID}`,
@@ -154,15 +144,5 @@ describe('recordSamples', () => {
         startMs: Date.parse(at('08:00:00')),
       },
     ]);
-  });
-
-  it('prunes samples and snapshots older than 7 days', async () => {
-    const store = createMemoryStore();
-    const old = new Date(NOW_MS - RETENTION_MS - MINUTE_MS).toISOString();
-
-    await recordSamples(store, batch([{ ...pressure('00:00:00', LOW_CPU), ts: old }]), NOW_MS);
-    await recordSamples(store, batch([pressure('09:00:00', LOW_CPU)]), NOW_MS);
-
-    expect(store.state().pressure.map((sample) => sample.ts)).toEqual([at('09:00:00')]);
   });
 });

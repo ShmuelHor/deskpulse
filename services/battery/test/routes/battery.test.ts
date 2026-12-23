@@ -146,6 +146,61 @@ describe('battery routes', () => {
     });
 
     it.each([
+      ['90 days and the DST hour', '2026-08-09T23:00:00.000Z'],
+      ['92 days', '2026-08-08T00:00:00.000Z'],
+    ])('accepts %s and reads from 90 days before the end', async (_case, from) => {
+      const to = '2026-11-08T00:00:00.000Z';
+      const clampedFrom = '2026-08-10T00:00:00.000Z';
+      const memory = createMemoryStore();
+      const starts: number[] = [];
+      subject = createTestService({
+        ...memory,
+        transaction: (work) =>
+          memory.transaction((tx) =>
+            work({
+              ...tx,
+              readingsBetween: (fromMs, toMs, limit) => {
+                starts.push(fromMs);
+                return tx.readingsBetween(fromMs, toMs, limit);
+              },
+            }),
+          ),
+      });
+
+      const response = await subject.service.app.inject({
+        method: 'POST',
+        url: '/power-by-app',
+        payload: { from, to, sessions: [] },
+      });
+
+      expect(response.statusCode).toBe(HTTP_OK);
+      expect(starts).toEqual([Date.parse(clampedFrom)]);
+    });
+
+    it('counts no focus time from before the clamped start', async () => {
+      subject = createTestService(createMemoryStore({ samples: [stored('09:05')] }));
+      const before = {
+        appId: 'code',
+        start: '2026-08-09T23:00:00.000Z',
+        end: '2026-08-09T23:10:00.000Z',
+      };
+
+      const response = await subject.service.app.inject({
+        method: 'POST',
+        url: '/power-by-app',
+        payload: {
+          from: '2026-08-09T23:00:00.000Z',
+          to: '2026-11-08T23:00:00.000Z',
+          sessions: [before, sessions[0]],
+        },
+      });
+
+      expect(PowerByApp.parse(response.json()).items).toEqual([
+        { appId: 'code', averageW: DRAW_W, seconds: TEN_MINUTES_S },
+      ]);
+    });
+
+    it.each([
       ['a missing range', { sessions }],
       ['a reversed range', { from: range.to, to: range.from, sessions }],
       [

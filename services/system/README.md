@@ -45,8 +45,9 @@ Turns the agent's pressure, process and thermal samples into incidents, culprits
 
 - Each kind (pressure, processes, thermal) has its own watermark: a sample at or before it is
   already applied and counted as `late`, so a retried or overlapping batch changes nothing.
-- Pressure samples and process snapshots are kept for 7 days, pruned on every batch. Thermal
-  samples are not stored; only their incidents are.
+- Pressure samples and process snapshots are kept for 7 days; the retention job deletes older
+  rows 60 s after startup and then nightly. Thermal samples are not stored; only their
+  incidents are.
 - Postgres `text` and `jsonb` cannot hold U+0000, so process names and containers are stored with
   U+FFFD in its place rather than failing the request.
 

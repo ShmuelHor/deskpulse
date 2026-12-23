@@ -5,7 +5,6 @@ import {
   insertProcesses,
   pressurePoints,
   processPeaks,
-  pruneBefore,
   rssHistory,
 } from '../../src/adapters/samples-table.js';
 import { at, pressure, process, processes } from '../samples.js';
@@ -93,14 +92,6 @@ describe('samples table', () => {
 
     expect(await rssHistory(db, [], T0.getTime(), T1.getTime())).toEqual(new Map());
     expect(queries).toEqual([]);
-  });
-
-  it('prunes samples and snapshots before the cutoff', async () => {
-    const { db, queries } = fakeDb();
-
-    await pruneBefore(db, T0.getTime());
-
-    expect(queries.map((query) => query.values)).toEqual([[T0], [T0]]);
   });
 
   it('reads pressure points as ISO timestamps', async () => {
