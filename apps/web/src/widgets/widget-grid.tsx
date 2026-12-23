@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../components/button.js';
 import { AddDrawer } from './add-drawer.js';
 import { mirrorColumn, placeWidgets, readingOrder } from './layout-model.js';
+import { ResizeCorner } from './resize-corner.js';
 import type { WidgetGridController } from './use-widget-grid.js';
 import { WidgetMenu } from './widget-menu.js';
 import { definitionOf, type WidgetSize } from './widget-registry.js';
@@ -43,15 +44,20 @@ const gridSx: SxProps<Theme> = (theme) => {
   const { flip } = theme.motionTokens.duration;
   const move = `${flip}ms ${theme.motionTokens.easing}`;
   return {
+    // The library positions items from the physical top-left and only writes a translate, so
+    // the layout itself is left to right in every language; each item gets the page's back.
+    '& > .react-grid-layout': { position: 'relative', direction: 'ltr' },
     '& > .react-grid-layout > .react-grid-item': {
+      direction: theme.direction,
       transition: `transform ${move}, width ${move}, height ${move}`,
       [theme.motionTokens.reducedMotion]: { transition: 'none' },
-    },
-    '& .react-draggable-dragging, & .resizing': {
-      transition: 'none',
-      zIndex: 2,
-      boxShadow: theme.elevation.dragged,
-      borderRadius: `${theme.radii.tile}px`,
+      // Nested so it outranks the transition above: a held tile must follow the pointer.
+      '&.react-draggable-dragging, &.resizing': {
+        transition: 'none',
+        zIndex: 2,
+        boxShadow: theme.elevation.dragged,
+        borderRadius: `${theme.radii.tile}px`,
+      },
     },
     '& .react-grid-placeholder': {
       backgroundColor: theme.vars.palette.tokens.accentSoft,
@@ -60,25 +66,6 @@ const gridSx: SxProps<Theme> = (theme) => {
     },
   };
 };
-
-const CORNER_INSET = 6;
-const CORNER_SIZE = 16;
-const CORNER_LINE = '2px';
-
-function cornerSx(rtl: boolean): SxProps<Theme> {
-  return (theme) => ({
-    position: 'absolute',
-    insetBlockEnd: CORNER_INSET,
-    insetInlineEnd: CORNER_INSET,
-    width: CORNER_SIZE,
-    height: CORNER_SIZE,
-    cursor: rtl ? 'nesw-resize' : 'nwse-resize',
-    borderBlockEnd: `${CORNER_LINE} solid ${theme.vars.palette.tokens.accent}`,
-    borderInlineEnd: `${CORNER_LINE} solid ${theme.vars.palette.tokens.accent}`,
-    borderEndEndRadius: 4,
-    touchAction: 'none',
-  });
-}
 
 const hiddenSx = {
   position: 'absolute',
@@ -147,10 +134,10 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
       enabled: interactive,
       handles: [handle],
       handleComponent: (axis: ResizeHandleAxis, ref: React.Ref<HTMLElement>): ReactNode => (
-        <ResizeCorner axis={axis} rtl={rtl} innerRef={ref} />
+        <ResizeCorner axis={axis} innerRef={ref} />
       ),
     }),
-    [interactive, handle, rtl],
+    [interactive, handle],
   );
 
   const logical = (item: LayoutItem): { id: string; x: number; y: number } => ({
@@ -322,15 +309,4 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
       />
     </Box>
   );
-}
-
-interface ResizeCornerProps {
-  readonly axis: ResizeHandleAxis;
-  readonly rtl: boolean;
-  readonly innerRef: React.Ref<HTMLElement>;
-}
-
-/** The corner handle at the end of the bottom edge: bottom-right in English, bottom-left in Hebrew. */
-function ResizeCorner({ axis, rtl, innerRef }: ResizeCornerProps): React.JSX.Element {
-  return <Box component="span" ref={innerRef} data-axis={axis} sx={cornerSx(rtl)} />;
 }
