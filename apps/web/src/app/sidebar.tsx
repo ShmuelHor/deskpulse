@@ -146,11 +146,10 @@ function sidebarStyle(theme: Theme, collapsed: boolean): CSSObject {
 
 function toggleStyle(theme: Theme, collapsed: boolean): CSSObject {
   return {
-    ...(collapsed ? { marginInlineStart: 0 } : {}),
     inlineSize: TOGGLE_SIZE_PX,
     blockSize: TOGGLE_SIZE_PX,
     flexShrink: 0,
-    marginInlineStart: 'auto',
+    marginInlineStart: collapsed ? 0 : 'auto',
     borderRadius: '9px',
     border: `1px solid ${theme.vars.palette.tokens.glassBorder}`,
     backgroundColor: theme.vars.palette.tokens.dialog,
