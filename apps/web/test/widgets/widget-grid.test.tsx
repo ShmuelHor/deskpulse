@@ -391,6 +391,24 @@ describe('WidgetGrid editing', () => {
     expect(screen.getByTestId('grid-guides').getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('has resize corners in edit mode only', async () => {
+    render();
+    await screen.findByText('body cpu ring 1x1');
+    const corners = (): number => document.querySelectorAll('.react-resizable-handle').length;
+
+    expect(corners()).toBe(0);
+
+    const user = await editMode();
+    expect(corners()).toBe(CONTROL_DEFAULT.length);
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(corners()).toBe(0);
+
+    await user.click(screen.getByRole('button', { name: 'Edit layout' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(corners()).toBe(0);
+  });
+
   it('does not save when nothing changed', async () => {
     const { request } = render();
     const user = await editMode();

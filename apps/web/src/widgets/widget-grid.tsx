@@ -153,7 +153,9 @@ export function WidgetGrid({ grid }: { readonly grid: WidgetGridController }): R
   const resizeConfig = useMemo(
     () => ({
       enabled: interactive,
-      handles: [handle],
+      // `enabled` alone leaves the corners in the DOM: the library only marks them for its
+      // stylesheet to hide, and the app does not load it.
+      handles: interactive ? [handle] : [],
       handleComponent: (axis: ResizeHandleAxis, ref: React.Ref<HTMLElement>): ReactNode => (
         <ResizeCorner axis={axis} rtl={rtl} innerRef={ref} />
       ),
