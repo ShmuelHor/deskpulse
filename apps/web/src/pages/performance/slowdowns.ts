@@ -1,5 +1,7 @@
 import type { Culprit, Incident, IncidentType } from '@deskpulse/shared/system';
 
+const MAJORITY_OF = 2;
+
 /** The incidents a person feels as "the computer got stuck". Heat and leaks have their own widget. */
 export type SlowdownType = Extract<IncidentType, 'cpu' | 'memory' | 'io' | 'memory-critical'>;
 
@@ -113,10 +115,13 @@ export function rankApps(
   return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
 }
 
-/** The app to blame: the one ahead of all others, or none when the lead is shared. */
-export function mainCulprit(ranked: readonly Ranked[]): string | undefined {
-  const [first, second] = ranked;
-  return first !== undefined && first.count > (second?.count ?? 0) ? first.name : undefined;
+/**
+ * The app to blame: the heaviest in more than half of all `total` slowdowns, those without a
+ * known app included. Otherwise "mostly" would not be true, so none is named.
+ */
+export function mainCulprit(ranked: readonly Ranked[], total: number): string | undefined {
+  const [first] = ranked;
+  return first !== undefined && first.count > total / MAJORITY_OF ? first.name : undefined;
 }
 
 /** What the day says about heat and memory. */

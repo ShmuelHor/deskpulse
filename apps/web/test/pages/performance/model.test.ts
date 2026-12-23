@@ -145,13 +145,18 @@ describe('mainCulprit', () => {
       ({ comm }) => comm,
     );
 
-  it('names the app ahead of the others', () => {
-    expect(mainCulprit(rank('code', 'chrome', 'chrome'))).toBe('chrome');
+  it('names the app behind most of the slowdowns', () => {
+    expect(mainCulprit(rank('code', 'chrome', 'chrome'), 3)).toBe('chrome');
   });
 
-  it('names nobody on a tie or an empty day', () => {
-    expect(mainCulprit(rank('code', 'chrome'))).toBeUndefined();
-    expect(mainCulprit(rank())).toBeUndefined();
+  it('names nobody when the lead is half or less', () => {
+    expect(mainCulprit(rank('code', 'chrome'), 2)).toBeUndefined();
+    expect(mainCulprit(rank('chrome', 'chrome', 'code', 'node', 'gcc'), 5)).toBeUndefined();
+    expect(mainCulprit(rank(), 0)).toBeUndefined();
+  });
+
+  it('counts the slowdowns that have no known app', () => {
+    expect(mainCulprit(rank('chrome'), 5)).toBeUndefined();
   });
 });
 

@@ -69,7 +69,7 @@ export function SlowdownsWidget({
     );
   }
 
-  const culprit = mainCulprit(rankApps(today, nameOf));
+  const culprit = mainCulprit(rankApps(today, nameOf), today.length);
   const rows = compact
     ? rowsThatFit(size, COMPACT_TAKEN_PX, COMPACT_ROW_PX)
     : rowsThatFit(size, FULL_TAKEN_PX, FULL_ROW_PX);
