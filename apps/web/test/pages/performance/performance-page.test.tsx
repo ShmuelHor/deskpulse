@@ -5,7 +5,7 @@ import { responseFixtures } from '@deskpulse/shared/fixtures/responses';
 import type { Layout } from '@deskpulse/shared/layouts/layout';
 import type { Incident } from '@deskpulse/shared/system';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -61,9 +61,15 @@ function answers(incidents: Incident[], overrides: Record<string, unknown> = {})
   };
 }
 
-function renderPage(data: unknown, language: Language = 'en'): ReturnType<typeof createI18n> {
+interface Rendered {
+  readonly i18n: ReturnType<typeof createI18n>;
+  readonly request: ReturnType<typeof vi.fn>;
+}
+
+/** `pinned: false` lets the page read the clock itself. */
+function renderPage(data: unknown, language: Language = 'en', pinned = true): Rendered {
   const table = data as Record<string, unknown>;
-  const request = vi.fn((name: string) => {
+  const request = vi.fn((name: string, _input?: unknown) => {
     const answer = table[name];
     return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
   });
@@ -72,12 +78,15 @@ function renderPage(data: unknown, language: Language = 'en'): ReturnType<typeof
   renderWithTheme(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={createQueryClient(fakeNotifier())}>
-        <PerformancePage client={{ request } as unknown as GatewayClient} now={NOW} />
+        <PerformancePage
+          client={{ request } as unknown as GatewayClient}
+          {...(pinned ? { now: NOW } : {})}
+        />
       </QueryClientProvider>
     </I18nextProvider>,
     language,
   );
-  return i18n;
+  return { i18n, request };
 }
 
 const tile = (name: string): Promise<HTMLElement> => screen.findByRole('region', { name });
@@ -85,7 +94,10 @@ const tile = (name: string): Promise<HTMLElement> => screen.findByRole('region',
 const textOf = (element: HTMLElement): string =>
   (element.textContent ?? '').replace(/[\u2068\u2069]/gu, '');
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
   it('says how often the computer got stuck, when, and which app to blame', async () => {
@@ -100,7 +112,7 @@ describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
   });
 
   it('uses the Hebrew dual for two slowdowns', async () => {
-    const i18n = renderPage(
+    const { i18n } = renderPage(
       answers([incident(1, 'memory', 'chrome'), incident(2, 'cpu', 'chrome')]),
       'he',
     );
@@ -110,6 +122,54 @@ describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
     });
 
     expect(await screen.findByText(dual, { exact: false })).toBeTruthy();
+  });
+
+  it('moves on to the new day at local midnight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 8, 23, 50));
+    const { request } = renderPage(answers([]), 'en', false);
+    await screen.findByText('No slowdowns today.');
+    const dates = (): unknown[] =>
+      request.mock.calls
+        .filter(([name]) => name === 'systemTimeline')
+        .map(([, input]) => (input as { query: { date: string } }).query.date);
+
+    await act(() => vi.advanceTimersByTimeAsync(11 * 60_000));
+
+    expect(dates()).toContain('2026-11-09');
+  });
+
+  it('reads the clock again when the window is shown after sleeping', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 8, 23, 50));
+    const { request } = renderPage(answers([]), 'en', false);
+    await screen.findByText('No slowdowns today.');
+
+    // The clock jumps without the timer firing, as after a suspend.
+    vi.setSystemTime(new Date(2026, 10, 9, 8, 0));
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(request).toHaveBeenCalledWith(
+      'systemTimeline',
+      { query: { date: '2026-11-09' } },
+      expect.anything(),
+    );
+  });
+
+  it('lets an open slowdown last until the last reading, not until the clock', async () => {
+    renderPage(
+      answers([incident(1, 'cpu', 'chrome', { end: null })], {
+        systemTimeline: {
+          date: '2026-11-08',
+          points: [POINT, { ...POINT, ts: local(10, 7) }],
+          incidents: [incident(1, 'cpu', 'chrome', { end: null })],
+        },
+      }),
+    );
+
+    expect(await screen.findByText(/for 7 min/)).toBeTruthy();
   });
 
   it('says that a calm day was calm', async () => {

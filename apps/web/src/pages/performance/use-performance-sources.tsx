@@ -41,7 +41,9 @@ export function usePerformanceSources(client: GatewayClient, now: Date): Perform
   const power = useQuery(powerByAppQuery(client, day));
   const apps = useQuery(appsQuery(client));
   const names = appNamesFrom(apps.data?.items ?? []);
-  const nowMs = now.getTime();
+  // An open slowdown is only known to have lasted until the last reading.
+  const lastReading = timeline.data?.points.at(-1)?.ts;
+  const nowMs = lastReading === undefined ? now.getTime() : Date.parse(lastReading);
 
   const system = (ready: () => WidgetSource): WidgetSource => {
     if (timeline.data !== undefined) {
