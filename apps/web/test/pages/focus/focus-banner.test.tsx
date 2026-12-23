@@ -13,6 +13,10 @@ const SLOW_TIMEOUT_MS = 30_000;
 const MINUTE_MS = 60_000;
 /** Longer than the query client's stale time, so a window focus reads again. */
 const STALE_MS = 31_000;
+const APART_MS = 5;
+const OUTAGE_MS = 14_400_000;
+/** The confirming read, the queue, and the read at the end with its retries. */
+const MAX_OUTAGE_REQUESTS = 7;
 /** 30 minutes before the fixture session ends. */
 const NOW = new Date('2026-11-08T10:30:00.000Z');
 const HALF_HOUR_MS = 1_800_000;
@@ -177,5 +181,83 @@ describe('FocusBanner', { timeout: SLOW_TIMEOUT_MS }, () => {
     const reads = request.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS));
     expect(request.mock.calls).toHaveLength(reads);
+  });
+
+  it.each([0, APART_MS])(
+    'gives no length when two return events arrive %i ms apart after a suspend',
+    async (apart) => {
+      const { client, answer } = fakeClient({ focusState: activeState() });
+      renderFocus(<FocusBanner client={client} />);
+      await screen.findByRole('status');
+      answer('focusState', INACTIVE);
+      vi.setSystemTime(new Date('2026-11-08T14:00:00.000Z'));
+
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        if (apart > 0) {
+          await vi.advanceTimersByTimeAsync(apart);
+        }
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      expect(await screen.findByRole('dialog', { name: 'Focus ended' })).toBeTruthy();
+    },
+  );
+
+  it('stops reading after a few tries in a long outage, and reads again on return', async () => {
+    const { client, answer, request } = fakeClient({ focusState: activeState() });
+    const { notifier } = renderFocus(<FocusBanner client={client} />);
+    await screen.findByRole('status');
+    await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS - MINUTE_MS));
+    answer('focusState', () => {
+      throw new Error('down');
+    });
+    for (const name of ['focusQueue', 'listProfiles', 'listKnownApps']) {
+      answer(name, () => {
+        throw new Error('down');
+      });
+    }
+    const before = request.mock.calls.length;
+
+    await act(() => vi.advanceTimersByTimeAsync(OUTAGE_MS));
+
+    expect(request.mock.calls.length - before).toBeLessThanOrEqual(MAX_OUTAGE_REQUESTS);
+    expect(notifier.error).toHaveBeenCalledTimes(1);
+    const settled = request.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(HALF_HOUR_MS));
+    expect(request.mock.calls).toHaveLength(settled);
+
+    answer('focusState', INACTIVE);
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(request.mock.calls).toHaveLength(settled + 1);
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(request.mock.calls).toHaveLength(settled + 1);
+  });
+
+  it('does not cover a newer session with the old summary when the queue is slow', async () => {
+    const { client, answer } = fakeClient({ focusState: activeState() });
+    const { queryClient } = renderFocus(<FocusBanner client={client} />);
+    await screen.findByRole('status');
+    let release: (queue: unknown) => void = () => undefined;
+    answer(
+      'focusQueue',
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+
+    await act(async () => void queryClient.setQueryData(['focusState'], INACTIVE));
+    await act(
+      async () =>
+        void queryClient.setQueryData(['focusState'], {
+          ...(activeState() as object),
+          startedAt: '2026-11-08T10:29:00.000Z',
+        }),
+    );
+    await act(async () => release({ items: [HELD] }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('status')).toBeTruthy();
   });
 });

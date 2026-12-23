@@ -25,9 +25,14 @@ export function FocusBanner({
   const state = useQuery(focusStateQuery(client)).data;
   const active = state?.active === true ? state : undefined;
   const { ended, dismiss } = useEndedSession(client, state);
-  const needsNames = active !== undefined || ended !== undefined;
-  const profiles = useQuery({ ...profilesQuery(client), enabled: needsNames }).data?.items;
-  const knownApps = useQuery({ ...knownAppsQuery(client), enabled: needsNames }).data?.items ?? [];
+  // Read when a session first needs them. The end of a session must not read them again: it
+  // may well be an outage, and they have not changed.
+  const names = {
+    enabled: active !== undefined || ended !== undefined,
+    staleTime: Number.POSITIVE_INFINITY,
+  };
+  const profiles = useQuery({ ...profilesQuery(client), ...names }).data?.items;
+  const knownApps = useQuery({ ...knownAppsQuery(client), ...names }).data?.items ?? [];
   const mutations = useFocusMutations(client);
   const minutes = useMinutesLeft(active?.endsAt);
   const profileOf = (id: string | undefined): Profile | undefined =>

@@ -17,11 +17,15 @@ export function fakeClient(overrides: Record<string, unknown> = {}): {
     deleteProfile: undefined,
     ...overrides,
   };
-  const request = vi.fn((name: string) => {
+  // Async, like the real client: a reply that throws is a rejected request.
+  const request = vi.fn(async (name: string): Promise<unknown> => {
     const value = answers[name];
     // A function is a reply with a side effect, or one that changes over time.
     const answer: unknown = typeof value === 'function' ? value() : value;
-    return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+    if (answer instanceof Error) {
+      throw answer;
+    }
+    return answer;
   });
   return {
     client: { request } as unknown as GatewayClient,

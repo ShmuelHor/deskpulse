@@ -30,7 +30,7 @@ export function useEndedSession(
   const running = useRef<RunningSession | undefined>(undefined);
   const [ended, setEnded] = useState<EndedSession | undefined>(undefined);
   const active = state?.active === true ? state : undefined;
-  const expired = useSessionExpiry(state);
+  const expired = useSessionExpiry(client, state);
 
   useQuery({
     ...sessionAlertsQuery(client, active?.startedAt ?? ''),
@@ -57,12 +57,20 @@ export function useEndedSession(
     const { profileId, startedAt } = session;
     const endedAt = queryClient.getQueryData<number>(sessionEndKey(startedAt));
     const key = sessionAlertsQuery(client, startedAt).queryKey;
-    // The queue may still hold what arrived since the last read, if nothing closed it yet.
-    void queryClient
-      .fetchQuery({ ...alertQueueQuery(client), staleTime: 0 })
-      .then(({ items }) => items)
+    // The queue may still hold what arrived since the last read, if nothing closed it yet. It is
+    // read outside the query: during an outage the state read has already raised the toast.
+    void client
+      .request('focusQueue')
+      .then((queue) => {
+        queryClient.setQueryData(alertQueueQuery(client).queryKey, queue);
+        return queue.items;
+      })
       .catch(() => [])
       .then((items) => {
+        // A session started elsewhere meanwhile: the old summary must not cover it.
+        if (running.current !== undefined) {
+          return;
+        }
         const seen = queryClient.getQueryData<QueuedAlert[]>(key) ?? [];
         const alerts = mergeAlerts(seen, items).filter(
           (item) => Date.parse(item.queuedAt) >= Date.parse(startedAt),
