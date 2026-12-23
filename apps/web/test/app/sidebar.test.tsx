@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { i18n } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -97,6 +97,23 @@ describe('sidebar', () => {
     await user.hover(await screen.findByRole('link', { name: label }));
 
     expect((await screen.findByRole('tooltip')).textContent).toBe(label);
+  });
+
+  it.each([
+    ['he', 'left'],
+    ['en', 'right'],
+  ])('opens the tooltips toward the content in %s', async (language, side) => {
+    setWindowWidth(WIDE_PX);
+    const user = userEvent.setup();
+    const instance = renderApp();
+    await act(() => instance.changeLanguage(language));
+
+    await user.hover(
+      await screen.findByRole('button', { name: instance.t('collapse', { ns: 'shell' }) }),
+    );
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.getAttribute('data-popper-placement')).toBe(side);
   });
 
   it('puts Settings after the main pages, under a divider', async () => {

@@ -2,7 +2,7 @@ import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
-import type { CSSObject, Theme } from '@mui/material/styles';
+import { type CSSObject, type Theme, useTheme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -29,6 +29,14 @@ interface NavEntryProps {
   readonly collapsed: boolean;
   /** Settings sits in the footer in the muted color. */
   readonly muted?: boolean;
+}
+
+/**
+ * The side of a tooltip that faces the content. MUI mirrors only the `-start`
+ * and `-end` placements in RTL, so `right` has to be swapped by hand.
+ */
+function useTowardContent(): 'left' | 'right' {
+  return useTheme().direction === 'rtl' ? 'left' : 'right';
 }
 
 function navEntryStyle(theme: Theme, collapsed: boolean, muted: boolean): CSSObject {
@@ -62,6 +70,7 @@ const COLLAPSED_ITEM: CSSObject = { justifyContent: 'center', paddingInline: 0 }
 function NavEntry({ page, collapsed, muted = false }: NavEntryProps): React.JSX.Element | null {
   const { t } = useTranslation(page.namespace);
   const Icon = page.icon;
+  const placement = useTowardContent();
   if (Icon === undefined) {
     return null;
   }
@@ -69,7 +78,7 @@ function NavEntry({ page, collapsed, muted = false }: NavEntryProps): React.JSX.
   return (
     <li>
       {/* The rail shows no text, so the tooltip is the visible name and aria-label the accessible one. */}
-      <Tooltip title={collapsed ? label : ''} placement="right" arrow disableInteractive>
+      <Tooltip title={collapsed ? label : ''} placement={placement} arrow disableInteractive>
         <ButtonBase
           component={Link}
           to={hrefOf(page)}
@@ -173,6 +182,7 @@ export function Sidebar({ pages }: SidebarProps): React.JSX.Element {
   const { t } = useTranslation();
   const { t: shell } = useTranslation('shell');
   const small = useIsSmallWindow();
+  const placement = useTowardContent();
   const [choice, setChoice] = useState<{ readonly small: boolean; readonly collapsed: boolean }>();
   const collapsed = choice !== undefined && choice.small === small ? choice.collapsed : small;
   const toggleLabel = collapsed ? shell('expand') : shell('collapse');
@@ -185,7 +195,7 @@ export function Sidebar({ pages }: SidebarProps): React.JSX.Element {
           <BrandMark />
         </Box>
         {collapsed ? null : <BrandWordmark />}
-        <Tooltip title={toggleLabel} placement="right" arrow disableInteractive>
+        <Tooltip title={toggleLabel} placement={placement} arrow disableInteractive>
           <ButtonBase
             aria-label={toggleLabel}
             aria-expanded={!collapsed}
