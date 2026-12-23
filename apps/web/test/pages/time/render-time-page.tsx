@@ -25,6 +25,8 @@ export const sundayWeek = {
 
 export interface Answers {
   readonly week?: unknown;
+  /** The answer for the week before; the same as `week` when left out. */
+  readonly previousWeek?: unknown;
   readonly listApps?: unknown;
   readonly getLayout?: Layout | null;
 }
@@ -37,8 +39,9 @@ export function renderTimePage(answers: Answers = {}): ReturnType<typeof vi.fn> 
     getLayout: null,
     ...answers,
   };
-  const request = vi.fn((name: string) => {
-    const answer = all[name];
+  const request = vi.fn((name: string, input?: { query?: { start?: string } }) => {
+    const isPrevious = name === 'week' && input?.query?.start !== sundayWeek.start;
+    const answer = isPrevious && 'previousWeek' in answers ? answers.previousWeek : all[name];
     return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
   });
   const i18n = createI18n(bundledResources, document.createElement('html'));

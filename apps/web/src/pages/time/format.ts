@@ -30,6 +30,13 @@ export function formatWeekday(date: string, language: string): string {
   }).format(new Date(date));
 }
 
+/** The one-letter name of the weekday, for a place where nothing longer fits. */
+export function formatNarrowWeekday(date: string, language: string): string {
+  return new Intl.DateTimeFormat(language, { weekday: 'narrow', timeZone: 'UTC' }).format(
+    new Date(date),
+  );
+}
+
 /** The full name of the weekday of a `yyyy-MM-dd` date. */
 export function formatLongWeekday(date: string, language: string): string {
   return new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(

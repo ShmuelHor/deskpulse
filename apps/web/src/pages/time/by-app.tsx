@@ -73,6 +73,7 @@ export function ByApp({
       <>
         <WeekLine
           language={language}
+          narrow={size.w === 1}
           description={caption}
           dates={week.days.map((day) => day.date)}
           series={[

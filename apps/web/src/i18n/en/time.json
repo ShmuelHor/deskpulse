@@ -7,6 +7,7 @@
     "last": "Last week",
     "today": "Today",
     "day": "{{day}}: {{time}}, last week {{previous}}",
+    "dayAlone": "{{day}}: {{time}}",
     "more": "{{time}} more than by this day last week",
     "less": "{{time}} less than by this day last week",
     "same": "The same as by this day last week",

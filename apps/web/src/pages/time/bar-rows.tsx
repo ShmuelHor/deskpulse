@@ -20,9 +20,12 @@ const BAR_PX = 6;
 export function BarRows({
   rows,
   rowPx,
+  stacked = false,
 }: {
   readonly rows: readonly BarRow[];
   readonly rowPx: number;
+  /** For a narrow tile: the bar goes under the name and the time, so neither is cut. */
+  readonly stacked?: boolean;
 }): React.JSX.Element {
   return (
     <Box component="ul" sx={{ margin: 0, padding: 0, listStyle: 'none' }}>
@@ -30,7 +33,13 @@ export function BarRows({
         <Box
           component="li"
           key={row.key}
-          sx={{ display: 'flex', alignItems: 'center', gap: 3, height: `${rowPx}px` }}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            columnGap: 3,
+            height: `${stacked ? rowPx * 2 : rowPx}px`,
+            ...(stacked && { flexWrap: 'wrap', alignContent: 'center' }),
+          }}
         >
           <Typography
             variant="small"
@@ -41,7 +50,9 @@ export function BarRows({
               // Chrome's way to align by the parent's direction, not the name's own.
               textAlign: '-webkit-match-parent',
               minWidth: 0,
-              ...(row.share === undefined ? { flexGrow: 1 } : { flexBasis: '35%', flexShrink: 0 }),
+              ...(row.share === undefined || stacked
+                ? { flexGrow: 1 }
+                : { flexBasis: '35%', flexShrink: 0 }),
             }}
           >
             {row.label}
@@ -51,6 +62,7 @@ export function BarRows({
               aria-hidden
               sx={(theme): CSSObject => ({
                 flexGrow: 1,
+                ...(stacked && { order: 1, flexBasis: '100%' }),
                 height: BAR_PX,
                 borderRadius: `${theme.radii.pill}px`,
                 backgroundColor: theme.vars.palette.tokens.track,

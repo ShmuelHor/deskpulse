@@ -97,6 +97,19 @@ describe('Time page', () => {
     },
   );
 
+  it('says there is nothing to compare with when the week before is empty', async () => {
+    renderTimePage({ previousWeek: emptyWeek, getLayout: only('week-by-day') });
+
+    expect(await screen.findByText('Nothing to compare with yet')).toBeTruthy();
+    expect(screen.queryByText('Last week')).toBeNull();
+  });
+
+  it('shows an error, not an empty week, when only the week before fails', async () => {
+    renderTimePage({ previousWeek: new Error('down'), getLayout: only('week-by-day') });
+
+    expect(await screen.findByText('Week by day could not be loaded.')).toBeTruthy();
+  });
+
   it('cuts the app list to the rows the tile holds', async () => {
     const week = {
       ...sundayWeek,

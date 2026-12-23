@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
 import { LineChart } from '@mui/x-charts/LineChart';
 
-import { formatDuration, formatWeekday } from './format.js';
+import { formatDuration, formatNarrowWeekday, formatWeekday } from './format.js';
 
 export interface LineSeries {
   readonly label: string;
@@ -18,11 +18,14 @@ interface WeekLineProps {
   /** What the chart shows, for a screen reader. */
   readonly description: string;
   readonly language: string;
+  /** A one-column tile, where only one-letter day names fit all seven. */
+  readonly narrow: boolean;
 }
 
 /** Room for half of the first and last day names. */
 const CHART_MARGIN_PX = 18;
 const X_AXIS_PX = 22;
+const NARROW_MARGIN_PX = 8;
 
 /** A week as lines, one point per day. The time axis runs left to right in both languages. */
 export function WeekLine({
@@ -30,6 +33,7 @@ export function WeekLine({
   series,
   description,
   language,
+  narrow,
 }: WeekLineProps): React.JSX.Element {
   const theme = useTheme();
   return (
@@ -44,11 +48,15 @@ export function WeekLine({
         <LineChart
           hideLegend
           skipAnimation
-          margin={CHART_MARGIN_PX}
+          margin={narrow ? NARROW_MARGIN_PX : CHART_MARGIN_PX}
           xAxis={[
             {
               scaleType: 'point',
-              data: dates.map((date) => formatWeekday(date, language)),
+              // The dates, not their names: one-letter names repeat, and a scale needs unique points.
+              data: [...dates],
+              valueFormatter: (date: string): string =>
+                (narrow ? formatNarrowWeekday : formatWeekday)(date, language),
+              tickLabelInterval: (): boolean => true,
               height: X_AXIS_PX,
               disableTicks: true,
               disableLine: true,
