@@ -111,6 +111,22 @@ describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
     expect(textOf(slowdowns)).toContain("Heaviest apps in this week's 2 slowdowns: Chrome (2)");
   });
 
+  it('says one freeze once, with a row for each resource in it', async () => {
+    const span = { start: local(9), end: local(9, 4) };
+    renderPage(
+      answers([
+        incident(1, 'memory', 'chrome', span),
+        incident(2, 'io', 'chrome', span),
+        incident(3, 'cpu', 'chrome', span),
+      ]),
+    );
+
+    const slowdowns = await tile('Slowdowns today');
+    await within(slowdowns).findByText(/got stuck once today, for 4 min/);
+    expect(within(slowdowns).getAllByRole('listitem')).toHaveLength(3);
+    expect(textOf(slowdowns)).toContain("Heaviest app in this week's slowdown: Chrome (1)");
+  });
+
   it('uses the Hebrew dual for two slowdowns', async () => {
     const { i18n } = renderPage(
       answers([incident(1, 'memory', 'chrome'), incident(2, 'cpu', 'chrome')]),

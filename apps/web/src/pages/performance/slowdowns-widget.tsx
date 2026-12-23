@@ -11,7 +11,7 @@ import { formatClock, formatDuration } from './format.js';
 import { NameText } from './name-text.js';
 import type { Read } from './read.js';
 import { ReadFailed } from './read-failed.js';
-import { mainCulprit, rankApps, type Slowdown, stuckMs } from './slowdowns.js';
+import { freezesIn, mainCulprit, rankApps, type Slowdown, stuckMs } from './slowdowns.js';
 import { useFit } from './use-fit.js';
 import { WidgetBody } from './widget-body.js';
 import { WidgetList, WidgetRow } from './widget-row.js';
@@ -88,7 +88,8 @@ export function SlowdownsWidget(props: SlowdownsWidgetProps): React.JSX.Element 
     );
   }
 
-  const culprit = mainCulprit(rankApps(today, nameOf), today.length);
+  const freezes = freezesIn(today, nameOf);
+  const culprit = mainCulprit(rankApps(freezes), freezes.length);
   const shown = today.slice(today.length - plan.rows);
   const earlier = today.length - shown.length;
   const noonMs = new Date(day.startMs).setHours(MIDDAY_HOURS);
@@ -105,8 +106,8 @@ export function SlowdownsWidget(props: SlowdownsWidgetProps): React.JSX.Element 
       <Typography variant={compact ? 'small' : 'body1'} title={culprit}>
         {today.some(({ ongoing }) => ongoing) && <strong>{`${t('slowdowns.now')} `}</strong>}
         {t('slowdowns.summary', {
-          count: today.length,
-          duration: formatDuration(stuckMs(today), language),
+          count: freezes.length,
+          duration: formatDuration(stuckMs(freezes), language),
         })}{' '}
         {culprit === undefined
           ? t('slowdowns.noCulprit')
@@ -181,7 +182,8 @@ function WeekLine({
       </Typography>
     );
   }
-  const ranked = rankApps(week.value, nameOf).slice(0, RANKED_SHOWN);
+  const freezes = freezesIn(week.value, nameOf);
+  const ranked = rankApps(freezes).slice(0, RANKED_SHOWN);
   if (ranked.length === 0) {
     return null;
   }
@@ -190,7 +192,7 @@ function WeekLine({
     .join(' · ');
   return (
     <Typography variant="small" sx={{ color: 'text.secondary' }}>
-      {t('slowdowns.week', { count: week.value.length, ranking })}
+      {t('slowdowns.week', { count: freezes.length, ranking })}
     </Typography>
   );
 }

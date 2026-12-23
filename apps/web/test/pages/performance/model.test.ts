@@ -8,6 +8,7 @@ import { dayRangeOf } from '../../../src/pages/performance/day-range.js';
 import { formatDuration, formatHoursMinutes } from '../../../src/pages/performance/format.js';
 import { topConsumers } from '../../../src/pages/performance/power-use.js';
 import {
+  freezesIn,
   heatAndMemoryOf,
   mainCulprit,
   rankApps,
@@ -116,36 +117,68 @@ describe('episodes', () => {
   });
 });
 
-describe('stuckMs', () => {
-  it('counts overlapping slowdowns once', () => {
-    const list = slowdownsIn(
-      [
-        incident('cpu', '08:00', '08:10'),
-        incident('memory', '08:05', '08:12'),
-        incident('io', '09:00', '09:01'),
-      ],
-      WINDOW,
-    );
+const appOf = (comm: string): Incident['culprits'] => [
+  { pid: 1, comm, container: null, cpuPct: 1, rssBytes: 1 },
+];
+const freezes = (incidents: Incident[]): ReturnType<typeof freezesIn> =>
+  freezesIn(slowdownsIn(incidents, WINDOW), ({ comm }) => comm);
 
-    expect(stuckMs(list)).toBe(13 * 60_000);
+describe('freezesIn', () => {
+  it('counts three resources overlapping as one freeze', () => {
+    const list = freezes([
+      incident('memory', '09:00', '09:04'),
+      incident('io', '09:00', '09:04'),
+      incident('cpu', '09:01', '09:03'),
+    ]);
+
+    expect(list).toHaveLength(1);
+    expect(stuckMs(list)).toBe(4 * 60_000);
+  });
+
+  it('counts spans that touch as one freeze', () => {
+    const list = freezes([incident('memory', '09:00', '09:02'), incident('cpu', '09:02', '09:05')]);
+
+    expect(list).toMatchObject([{ startMs: at('09:00'), endMs: at('09:05') }]);
+  });
+
+  it('keeps two separate freezes apart', () => {
+    const list = freezes([incident('memory', '09:00', '09:02'), incident('cpu', '10:00', '10:01')]);
+
+    expect(list).toHaveLength(2);
+    expect(stuckMs(list)).toBe(3 * 60_000);
+  });
+
+  it('blames the app with the longest part in the freeze', () => {
+    const [freeze] = freezes([
+      incident('memory', '09:00', '09:04', { culprits: appOf('code') }),
+      incident('cpu', '09:01', '09:02', { culprits: appOf('chrome') }),
+    ]);
+
+    expect(freeze?.app).toBe('code');
+  });
+
+  it('blames nobody on an equal share or when no app is known', () => {
+    const tied = freezes([
+      incident('memory', '09:00', '09:04', { culprits: appOf('code') }),
+      incident('cpu', '09:00', '09:04', { culprits: appOf('chrome') }),
+    ]);
+    const unknown = freezes([incident('memory', '09:00', '09:04', { culprits: [] })]);
+
+    expect([tied[0]?.app, unknown[0]?.app]).toEqual([undefined, undefined]);
   });
 });
 
 describe('mainCulprit', () => {
   const rank = (...apps: string[]): ReturnType<typeof rankApps> =>
     rankApps(
-      slowdownsIn(
+      freezes(
         apps.map((comm, hour) =>
-          incident('cpu', `0${hour}:00`, `0${hour}:01`, {
-            culprits: [{ pid: 1, comm, container: null, cpuPct: 1, rssBytes: 1 }],
-          }),
+          incident('cpu', `0${hour}:00`, `0${hour}:01`, { culprits: appOf(comm) }),
         ),
-        WINDOW,
       ),
-      ({ comm }) => comm,
     );
 
-  it('names the app behind most of the slowdowns', () => {
+  it('names the app behind most of the freezes', () => {
     expect(mainCulprit(rank('code', 'chrome', 'chrome'), 3)).toBe('chrome');
   });
 
@@ -155,7 +188,7 @@ describe('mainCulprit', () => {
     expect(mainCulprit(rank(), 0)).toBeUndefined();
   });
 
-  it('counts the slowdowns that have no known app', () => {
+  it('counts the freezes that have no known app', () => {
     expect(mainCulprit(rank('chrome'), 5)).toBeUndefined();
   });
 });
