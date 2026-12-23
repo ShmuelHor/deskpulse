@@ -24,10 +24,13 @@ export function FocusWeek({ week, todayIndex, size, options }: FocusWeekProps): 
     return <Typography variant="small">{t('focus.empty')}</Typography>;
   }
   const rowPx = isOn(options, 'compact') ? COMPACT_ROW_PX : ROW_PX;
+  // Every day of the week is shown: a tile too short for one column gets two.
+  const columns = days.length > rowsThatFit(size.h, rowPx) ? 2 : 1;
   return (
     <BarRows
       rowPx={rowPx}
-      rows={days.slice(0, rowsThatFit(size.h, rowPx)).map(({ day, index }) => ({
+      columns={columns}
+      rows={days.map(({ day, index }) => ({
         key: day.date,
         label: index === todayIndex ? t('week.today') : formatLongWeekday(day.date, i18n.language),
         value: formatDuration(day.longestFocusStreakSeconds, i18n.language),

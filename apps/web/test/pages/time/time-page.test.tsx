@@ -3,7 +3,7 @@
 
 import { LAYOUT_VERSION, type Layout } from '@deskpulse/shared/layouts/layout';
 import type { WidgetId } from '@deskpulse/shared/layouts/widget-catalog';
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { definitionOf } from '../../../src/widgets/widget-registry.js';
@@ -108,6 +108,56 @@ describe('Time page', () => {
     renderTimePage({ previousWeek: new Error('down'), getLayout: only('week-by-day') });
 
     expect(await screen.findByText('Week by day could not be loaded.')).toBeTruthy();
+  });
+
+  it('shows all seven days of focus in a one-row tile', async () => {
+    renderTimePage({
+      now: new Date('2026-11-07T12:00:00'),
+      getLayout: {
+        version: LAYOUT_VERSION,
+        widgets: [{ id: 'focus-week', w: 2, h: 1, options: { compact: true } }],
+      },
+    });
+
+    const focus = await tile('Focus this week');
+
+    expect(await within(focus).findAllByRole('listitem')).toHaveLength(7);
+    expect(within(focus).getByText('Sunday')).toBeTruthy();
+  });
+
+  it('gives an app with no time no row', async () => {
+    const week = {
+      ...sundayWeek,
+      topApps: [
+        { appId: 'code', seconds: 20 },
+        { appId: 'firefox', seconds: 0 },
+      ],
+    };
+    renderTimePage({ week, getLayout: only('by-app') });
+
+    const apps = await tile('By app');
+
+    expect(await within(apps).findAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('reads both weeks again on one retry', async () => {
+    const request = renderTimePage({ week: new Error('down'), getLayout: only('week-by-day') });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    const before = request.mock.calls.filter(([name]) => name === 'week').length;
+
+    fireEvent.click(retry);
+
+    await vi.waitFor(() =>
+      expect(request.mock.calls.filter(([name]) => name === 'week')).toHaveLength(before + 2),
+    );
+  });
+
+  it('gives a screen reader the values of a line chart', async () => {
+    renderTimePage({ getLayout: only('week-by-day', 'line') });
+
+    const chart = await screen.findByRole('img');
+
+    expect(chart.getAttribute('aria-label')).toContain('This week: Sunday 4:30');
   });
 
   it('cuts the app list to the rows the tile holds', async () => {

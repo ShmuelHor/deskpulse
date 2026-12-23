@@ -21,14 +21,31 @@ export function BarRows({
   rows,
   rowPx,
   stacked = false,
+  columns = 1,
 }: {
   readonly rows: readonly BarRow[];
   readonly rowPx: number;
   /** For a narrow tile: the bar goes under the name and the time, so neither is cut. */
   readonly stacked?: boolean;
+  /** The rows fill one column from the top, then the next. */
+  readonly columns?: number;
 }): React.JSX.Element {
   return (
-    <Box component="ul" sx={{ margin: 0, padding: 0, listStyle: 'none' }}>
+    <Box
+      component="ul"
+      sx={{
+        margin: 0,
+        padding: 0,
+        listStyle: 'none',
+        ...(columns > 1 && {
+          display: 'grid',
+          gridAutoFlow: 'column',
+          gridTemplateRows: `repeat(${Math.ceil(rows.length / columns)}, auto)`,
+          gridAutoColumns: 'minmax(0, 1fr)',
+          columnGap: 6,
+        }),
+      }}
+    >
       {rows.map((row) => (
         <Box
           component="li"

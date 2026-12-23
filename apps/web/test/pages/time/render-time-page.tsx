@@ -29,6 +29,8 @@ export interface Answers {
   readonly previousWeek?: unknown;
   readonly listApps?: unknown;
   readonly getLayout?: Layout | null;
+  /** The day the page is on; the middle of the week when left out. */
+  readonly now?: Date;
 }
 
 /** Renders the Time page in English on a fake gateway; an `Error` answer rejects. */
@@ -51,7 +53,7 @@ export function renderTimePage(answers: Answers = {}): ReturnType<typeof vi.fn> 
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <TimePage client={{ request } as unknown as GatewayClient} now={WEDNESDAY} />
+        <TimePage client={{ request } as unknown as GatewayClient} now={answers.now ?? WEDNESDAY} />
       </QueryClientProvider>
     </I18nextProvider>,
   );

@@ -29,6 +29,22 @@ function sourceOf<T>(query: Query<T>, ready: (data: T) => WidgetSource): WidgetS
     : { status: 'loading' };
 }
 
+/** Two queries a widget needs together. One retry reads again everything that failed. */
+function bothOf<T>(first: Query<T>, second: Query<T>): Query<readonly [T, T]> {
+  return {
+    data:
+      first.data === undefined || second.data === undefined ? undefined : [first.data, second.data],
+    isError: first.isError || second.isError,
+    refetch: (): void => {
+      for (const query of [first, second]) {
+        if (query.isError) {
+          void query.refetch();
+        }
+      }
+    },
+  };
+}
+
 /** A day that ended while the page was open makes the cached weeks out of date. */
 function useRereadOnNewDay(day: string): void {
   const queryClient = useQueryClient();
@@ -53,14 +69,12 @@ export function useTimeSources(client: GatewayClient, now: Date): WidgetSources 
   const names = new Map(apps.data?.items.map((app) => [app.id, app.name]));
 
   return {
-    'week-by-day': sourceOf(week, (current) =>
-      sourceOf(previous, (last) => ({
-        status: 'ready',
-        render: (props) => (
-          <WeekByDay {...props} week={current} previous={last} todayIndex={todayIndex} />
-        ),
-      })),
-    ),
+    'week-by-day': sourceOf(bothOf(week, previous), ([current, last]) => ({
+      status: 'ready',
+      render: (props) => (
+        <WeekByDay {...props} week={current} previous={last} todayIndex={todayIndex} />
+      ),
+    })),
     'by-app': sourceOf(week, (current) => ({
       status: 'ready',
       render: (props) => <ByApp {...props} week={current} todayIndex={todayIndex} names={names} />,

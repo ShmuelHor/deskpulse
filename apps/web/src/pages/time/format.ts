@@ -1,8 +1,17 @@
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_MINUTE = 60;
 
-/** A length of time as hours and minutes, `5:20`. */
+/** Keeps "<" on the left of the number inside right-to-left text. */
+const LEFT_TO_RIGHT_MARK = '\u200E';
+
+/**
+ * A length of time as hours and minutes, `5:20`. Some time that is less than a minute reads
+ * `<0:01`, so it does not look like none.
+ */
 export function formatDuration(seconds: number, language: string): string {
+  if (seconds > 0 && seconds < SECONDS_PER_MINUTE) {
+    return `${LEFT_TO_RIGHT_MARK}<${formatDuration(SECONDS_PER_MINUTE, language)}`;
+  }
   const minutes = Math.round(seconds / SECONDS_PER_MINUTE);
   const perHour = SECONDS_PER_HOUR / SECONDS_PER_MINUTE;
   const hours = new Intl.NumberFormat(language).format(Math.floor(minutes / perHour));

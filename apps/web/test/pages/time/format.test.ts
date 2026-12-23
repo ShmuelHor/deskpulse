@@ -12,6 +12,13 @@ describe('formatDuration', () => {
   });
 });
 
+describe('formatDuration under a minute', () => {
+  it('does not read like no time at all', () => {
+    expect(formatDuration(20, 'en')).toBe('\u200E<0:01');
+    expect(formatDuration(0, 'en')).toBe('0:00');
+  });
+});
+
 describe('formatPercent', () => {
   it('rounds to a whole percentage', () => {
     expect(formatPercent(0.556, 'en')).toBe('56%');

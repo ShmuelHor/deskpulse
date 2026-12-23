@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
 import { LineChart } from '@mui/x-charts/LineChart';
 
-import { formatDuration, formatNarrowWeekday, formatWeekday } from './format.js';
+import { formatDuration, formatLongWeekday, formatNarrowWeekday, formatWeekday } from './format.js';
 
 export interface LineSeries {
   readonly label: string;
@@ -15,7 +15,7 @@ export interface LineSeries {
 interface WeekLineProps {
   readonly dates: readonly string[];
   readonly series: readonly LineSeries[];
-  /** What the chart shows, for a screen reader. */
+  /** What the chart shows, for a screen reader, which also gets every value. */
   readonly description: string;
   readonly language: string;
   /** A one-column tile, where only one-letter day names fit all seven. */
@@ -36,10 +36,20 @@ export function WeekLine({
   narrow,
 }: WeekLineProps): React.JSX.Element {
   const theme = useTheme();
+  const list = new Intl.ListFormat(language, { style: 'narrow', type: 'unit' });
+  const values = series.map((line) => {
+    const days = dates.flatMap((date, index) => {
+      const seconds = line.data[index];
+      return seconds === null || seconds === undefined
+        ? []
+        : [`${formatLongWeekday(date, language)} ${formatDuration(seconds, language)}`];
+    });
+    return `${line.label}: ${list.format(days)}`;
+  });
   return (
     <Box
       role="img"
-      aria-label={description}
+      aria-label={[description, ...values].join('. ')}
       // Inline, because the right-to-left style plugin would flip `direction` in `sx`.
       style={{ direction: 'ltr' }}
       sx={{ flexGrow: 1, minHeight: 0, position: 'relative' }}

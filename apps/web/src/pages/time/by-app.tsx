@@ -35,7 +35,8 @@ export function ByApp({
 }: ByAppProps): React.JSX.Element {
   const { t, i18n } = useTranslation('time');
   const language = i18n.language;
-  const [top] = week.topApps;
+  const apps = week.topApps.filter((app) => app.seconds > 0);
+  const [top] = apps;
   if (top === undefined) {
     return <Typography variant="small">{t('empty')}</Typography>;
   }
@@ -53,7 +54,7 @@ export function ByApp({
     );
   }
   if (view === 'bars') {
-    const shown = week.topApps.slice(0, size.w > 1 ? WIDE_COLUMNS : NARROW_COLUMNS);
+    const shown = apps.slice(0, size.w > 1 ? WIDE_COLUMNS : NARROW_COLUMNS);
     return (
       <Columns
         columns={shown.map((app, index) => ({
@@ -94,11 +95,11 @@ export function ByApp({
   return (
     <BarRows
       rowPx={rowPx}
-      rows={week.topApps.slice(0, rowsThatFit(size.h, rowPx)).map((app, index) => ({
+      rows={apps.slice(0, rowsThatFit(size.h, rowPx)).map((app, index) => ({
         key: app.appId,
         label: nameOf(app.appId),
         value: duration(app.seconds),
-        share: app.seconds / top.seconds || 0,
+        share: app.seconds / top.seconds,
         current: index === 0,
       }))}
     />
