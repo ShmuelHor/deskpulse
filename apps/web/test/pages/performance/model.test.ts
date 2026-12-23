@@ -1,0 +1,187 @@
+// biome-ignore-all lint/style/noMagicNumbers: the tests spell out times and sizes
+
+import type { Incident } from '@deskpulse/shared/system';
+import { describe, expect, it } from 'vitest';
+
+import { appNamesFrom } from '../../../src/pages/performance/app-names.js';
+import { dayRangeOf } from '../../../src/pages/performance/day-range.js';
+import { formatDuration, formatHoursMinutes } from '../../../src/pages/performance/format.js';
+import {
+  heatAndMemoryOf,
+  mainCulprit,
+  rankApps,
+  slowdownsIn,
+  stuckMs,
+} from '../../../src/pages/performance/slowdowns.js';
+import { rowsThatFit } from '../../../src/pages/performance/tile-room.js';
+
+const at = (time: string): number => Date.parse(`2026-11-08T${time}:00.000Z`);
+const WINDOW = { startMs: at('00:00'), endMs: at('23:59'), nowMs: at('12:00') };
+
+function incident(
+  type: Incident['type'],
+  start: string,
+  end: string | null,
+  overrides: Partial<Incident> = {},
+): Incident {
+  return {
+    id: `${type}-${start}`,
+    type,
+    start: new Date(at(start)).toISOString(),
+    end: end === null ? null : new Date(at(end)).toISOString(),
+    peak: 50,
+    culprits: [{ pid: 1, comm: 'chrome', container: null, cpuPct: 1, rssBytes: 1 }],
+    ...overrides,
+  };
+}
+
+describe('slowdownsIn', () => {
+  it('keeps the pressure incidents only, oldest first', () => {
+    const list = slowdownsIn(
+      [
+        incident('io', '10:00', '10:01'),
+        incident('thermal', '09:00', '09:05'),
+        incident('memory-leak', '09:00', '09:05'),
+        incident('cpu', '08:00', '08:02'),
+      ],
+      WINDOW,
+    );
+
+    expect(list.map(({ type }) => type)).toEqual(['cpu', 'io']);
+  });
+
+  it('lasts until now while open, and starts no earlier than the window', () => {
+    const [open] = slowdownsIn([incident('cpu', '11:00', null)], {
+      ...WINDOW,
+      startMs: at('11:30'),
+    });
+
+    expect(open).toMatchObject({ startMs: at('11:30'), endMs: at('12:00'), ongoing: true });
+  });
+
+  it('drops an incident that ended before the window', () => {
+    const list = slowdownsIn([incident('cpu', '01:00', '02:00')], {
+      ...WINDOW,
+      startMs: at('03:00'),
+    });
+
+    expect(list).toEqual([]);
+  });
+});
+
+describe('stuckMs', () => {
+  it('counts overlapping slowdowns once', () => {
+    const list = slowdownsIn(
+      [
+        incident('cpu', '08:00', '08:10'),
+        incident('memory', '08:05', '08:12'),
+        incident('io', '09:00', '09:01'),
+      ],
+      WINDOW,
+    );
+
+    expect(stuckMs(list)).toBe(13 * 60_000);
+  });
+});
+
+describe('mainCulprit', () => {
+  const rank = (...apps: string[]): ReturnType<typeof rankApps> =>
+    rankApps(
+      slowdownsIn(
+        apps.map((comm, hour) =>
+          incident('cpu', `0${hour}:00`, `0${hour}:01`, {
+            culprits: [{ pid: 1, comm, container: null, cpuPct: 1, rssBytes: 1 }],
+          }),
+        ),
+        WINDOW,
+      ),
+      ({ comm }) => comm,
+    );
+
+  it('names the app ahead of the others', () => {
+    expect(mainCulprit(rank('code', 'chrome', 'chrome'))).toBe('chrome');
+  });
+
+  it('names nobody on a tie or an empty day', () => {
+    expect(mainCulprit(rank('code', 'chrome'))).toBeUndefined();
+    expect(mainCulprit(rank())).toBeUndefined();
+  });
+});
+
+describe('heatAndMemoryOf', () => {
+  it('sums up overheating, full memory and the latest leak', () => {
+    const heat = heatAndMemoryOf([
+      incident('thermal', '08:00', '08:01', { peak: 96 }),
+      incident('thermal', '09:00', '09:01', { peak: 99 }),
+      incident('memory', '10:00', '10:01'),
+      incident('memory-leak', '10:30', null, { peak: 2048, culprits: [] }),
+    ]);
+
+    expect(heat).toEqual({
+      overheated: 2,
+      hottest: 99,
+      memoryFilled: 1,
+      leak: { culprit: undefined, bytesPerHour: 2048 },
+    });
+  });
+});
+
+describe('appNamesFrom', () => {
+  const names = appNamesFrom([
+    { id: 'google-chrome', name: 'Google Chrome', icon: null },
+    { id: 'org.mozilla.firefox', name: 'Firefox', icon: null },
+    { id: 'com.one.editor', name: 'One', icon: null },
+    { id: 'com.two.editor', name: 'Two', icon: null },
+  ]);
+  const of = (comm: string, container: string | null = null): string =>
+    names.ofProcess({ comm, container });
+
+  it('matches a process name to its app', () => {
+    expect(of('chrome')).toBe('Google Chrome');
+    expect(of('firefox')).toBe('Firefox');
+  });
+
+  it('keeps the process name when two apps could be it', () => {
+    expect(of('editor')).toBe('editor');
+  });
+
+  it('names a container by its own name', () => {
+    expect(of('node', 'shop-web-1')).toBe('shop-web-1');
+  });
+
+  it('shortens an unknown app id', () => {
+    expect(names.ofAppId('org.example.Notes')).toBe('Notes');
+    expect(names.ofAppId('google-chrome')).toBe('Google Chrome');
+  });
+});
+
+describe('dayRangeOf', () => {
+  it('spans local midnight to midnight, and the week before', () => {
+    const day = dayRangeOf(new Date(2026, 10, 8, 15, 30));
+
+    expect(day.date).toBe('2026-11-08');
+    expect(day.startMs).toBe(new Date(2026, 10, 8).getTime());
+    expect(day.endMs).toBe(new Date(2026, 10, 9).getTime());
+    expect(day.weekStartMs).toBe(new Date(2026, 10, 2).getTime());
+  });
+});
+
+describe('formatting', () => {
+  it('never says a slowdown lasted nothing', () => {
+    expect(formatDuration(5_000, 'en')).toBe('1 min');
+    expect(formatDuration(65 * 60_000, 'en')).toBe('1 hr 5 min');
+    expect(formatDuration(120 * 60_000, 'en')).toBe('2 hr');
+  });
+
+  it('writes the time left as hours and minutes', () => {
+    expect(formatHoursMinutes(215)).toBe('3:35');
+  });
+});
+
+describe('rowsThatFit', () => {
+  it('gives a taller tile more rows, and never none', () => {
+    expect(rowsThatFit({ w: 2, h: 2 }, 150, 34)).toBe(3);
+    expect(rowsThatFit({ w: 2, h: 3 }, 150, 34)).toBeGreaterThan(3);
+    expect(rowsThatFit({ w: 2, h: 1 }, 500, 34)).toBe(1);
+  });
+});
