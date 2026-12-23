@@ -40,6 +40,16 @@ export function appNamesFrom(apps: readonly App[]): AppNames {
   };
 }
 
+const SENTENCE_NAME_LENGTH = 32;
+
+/** A name short enough for a sentence, where CSS cannot shorten one word of it. */
+export function shortened(name: string): string {
+  const letters = Array.from(name);
+  return letters.length <= SENTENCE_NAME_LENGTH
+    ? name
+    : `${letters.slice(0, SENTENCE_NAME_LENGTH).join('')}…`;
+}
+
 /**
  * Wraps a name in Unicode isolates before it goes into a sentence, so a right-to-left name,
  * or a hostile direction character in one, cannot reorder the words around it.

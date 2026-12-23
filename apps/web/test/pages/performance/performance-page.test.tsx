@@ -199,7 +199,7 @@ describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
 
     const heat = await tile('Heat and memory');
     await within(heat).findByText('Once, up to 97°C');
-    expect(textOf(heat)).toContain('Chrome · growing 1.5 GB an hour');
+    expect(textOf(heat)).toContain('Chromegrowing 1.5 GB an hour');
     const battery = await tile('Battery detail');
     expect(await within(battery).findByText('312')).toBeTruthy();
     expect(within(battery).getByText('3:35 left')).toBeTruthy();
@@ -228,6 +228,23 @@ describe('Performance page', { timeout: SLOW_TIMEOUT_MS }, () => {
     expect(
       await screen.findByText(/This week could not be loaded/, {}, { timeout: RETRY_TIMEOUT_MS }),
     ).toBeTruthy();
+  });
+
+  it('shows fewer rows rather than cut one when the tile is too small', async () => {
+    // happy-dom lays nothing out, so a body is said to overflow while it holds over two rows.
+    const rows = (element: Element): number => element.querySelectorAll('li').length;
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return rows(this) > 2 ? 100 : 0;
+    });
+    renderPage(answers([1, 2, 3, 4].map((n) => incident(n, n % 2 ? 'memory' : 'cpu', 'chrome'))));
+
+    const slowdowns = await tile('Slowdowns today');
+    await within(slowdowns).findByText(/got stuck 4 times/);
+
+    expect(within(slowdowns).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(slowdowns).getByText('And 2 more earlier today')).toBeTruthy();
   });
 
   it('shows no power widget, because no route serves it yet', async () => {

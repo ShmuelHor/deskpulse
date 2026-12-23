@@ -4,25 +4,47 @@ import Typography from '@mui/material/Typography';
 import { useTranslation } from 'react-i18next';
 
 import { Tag } from '../../components/tag.js';
-import type { WidgetSize } from '../../widgets/widget-registry.js';
-import { type AppNames, isolate } from './app-names.js';
+import { type AppNames, isolate, shortened } from './app-names.js';
 import type { DayRange } from './day-range.js';
 import { DayStrip } from './day-strip.js';
 import { formatClock, formatDuration } from './format.js';
+import { NameText } from './name-text.js';
 import type { Read } from './read.js';
 import { ReadFailed } from './read-failed.js';
 import { mainCulprit, rankApps, type Slowdown, stuckMs } from './slowdowns.js';
-import { rowsThatFit } from './tile-room.js';
+import { useFit } from './use-fit.js';
 import { WidgetBody } from './widget-body.js';
 import { WidgetList, WidgetRow } from './widget-row.js';
 
-/** Room the summary, the strip, the "earlier" line and the week line take, in px. */
-const FULL_TAKEN_PX = 150;
-const FULL_ROW_PX = 34;
-const COMPACT_TAKEN_PX = 42;
-const COMPACT_ROW_PX = 27;
 const RANKED_SHOWN = 2;
 const MIDDAY_HOURS = 12;
+/** More rows than the tallest tile holds. */
+const MAX_ROWS = 20;
+/** Rows kept before the week line is given up for them. */
+const ROWS_BEFORE_WEEK = 2;
+
+interface Plan {
+  readonly rows: number;
+  readonly strip: boolean;
+  readonly week: boolean;
+}
+
+/** From the fullest content to the least: rows go first, then the week line, then the strip. */
+function plansFor(total: number, compact: boolean): Plan[] {
+  const most = Math.min(total, MAX_ROWS);
+  const down = (from: number, to: number): number[] =>
+    Array.from({ length: Math.max(0, from - to + 1) }, (_, index) => from - index);
+  if (compact) {
+    return down(most, 0).map((rows) => ({ rows, strip: false, week: false }));
+  }
+  const kept = Math.min(most, ROWS_BEFORE_WEEK);
+  return [
+    ...down(most, kept).map((rows) => ({ rows, strip: true, week: true })),
+    ...down(kept, 1).map((rows) => ({ rows, strip: true, week: false })),
+    { rows: Math.min(most, 1), strip: false, week: false },
+    { rows: 0, strip: false, week: false },
+  ];
+}
 
 export interface SlowdownsData {
   readonly day: DayRange;
@@ -36,24 +58,19 @@ export interface SlowdownsData {
 
 interface SlowdownsWidgetProps extends SlowdownsData {
   readonly compact: boolean;
-  readonly size: WidgetSize;
 }
 
 /** Did the computer struggle today, when, and which app was to blame. */
-export function SlowdownsWidget({
-  day,
-  today,
-  week,
-  watchedSinceMs,
-  names,
-  compact,
-  size,
-}: SlowdownsWidgetProps): React.JSX.Element {
+export function SlowdownsWidget(props: SlowdownsWidgetProps): React.JSX.Element {
+  const { day, today, week, watchedSinceMs, names, compact } = props;
   const { t, i18n } = useTranslation('performance');
   const { language } = i18n;
   const nameOf = (culprit: Culprit): string => names.ofProcess(culprit);
   const clock = (ms: number): string => formatClock(ms, language);
   const muted = { color: 'text.secondary' } as const;
+  const plans = plansFor(today.length, compact);
+  const { ref, level } = useFit(plans.length, props);
+  const plan = plans[level] ?? { rows: 0, strip: false, week: false };
 
   if (today.length === 0) {
     return (
@@ -72,10 +89,7 @@ export function SlowdownsWidget({
   }
 
   const culprit = mainCulprit(rankApps(today, nameOf), today.length);
-  const rows = compact
-    ? rowsThatFit(size, COMPACT_TAKEN_PX, COMPACT_ROW_PX)
-    : rowsThatFit(size, FULL_TAKEN_PX, FULL_ROW_PX);
-  const shown = today.slice(-rows);
+  const shown = today.slice(today.length - plan.rows);
   const earlier = today.length - shown.length;
   const describe = (slowdown: Slowdown): string =>
     [
@@ -86,8 +100,8 @@ export function SlowdownsWidget({
     ].join(' · ');
 
   return (
-    <WidgetBody>
-      <Typography variant={compact ? 'small' : 'body1'}>
+    <WidgetBody ref={ref}>
+      <Typography variant={compact ? 'small' : 'body1'} title={culprit}>
         {today.some(({ ongoing }) => ongoing) && <strong>{`${t('slowdowns.now')} `}</strong>}
         {t('slowdowns.summary', {
           count: today.length,
@@ -95,9 +109,9 @@ export function SlowdownsWidget({
         })}{' '}
         {culprit === undefined
           ? t('slowdowns.noCulprit')
-          : t('slowdowns.culprit', { app: isolate(culprit) })}
+          : t('slowdowns.culprit', { app: isolate(shortened(culprit)) })}
       </Typography>
-      {!compact && (
+      {plan.strip && (
         <DayStrip
           startMs={day.startMs}
           endMs={day.endMs}
@@ -112,26 +126,20 @@ export function SlowdownsWidget({
       <WidgetList>
         {shown.map((slowdown) => (
           <WidgetRow key={slowdown.id} compact={compact}>
-            <Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            <Box component="span" sx={clockSx}>
               {clock(slowdown.startMs)}
             </Box>
-            <Box component="span" sx={{ flexGrow: 1, minWidth: 0 }}>
-              <Typography component="span" variant="inherit" noWrap sx={{ display: 'block' }}>
-                {t(`slowdowns.what.${slowdown.type}`)}
-              </Typography>
+            <Box component="span" sx={{ flexGrow: 1 }}>
+              {t(`slowdowns.what.${slowdown.type}`)}
             </Box>
             <Tag variant="anomaly">
               {formatDuration(slowdown.endMs - slowdown.startMs, language)}
             </Tag>
-            <Typography
-              component="bdi"
-              variant="inherit"
-              noWrap
-              title={slowdown.culprit === undefined ? undefined : nameOf(slowdown.culprit)}
-              sx={{ ...muted, width: '32%', textAlign: 'end' }}
-            >
-              {slowdown.culprit === undefined ? '' : nameOf(slowdown.culprit)}
-            </Typography>
+            {slowdown.culprit !== undefined && (
+              <Box component="span" sx={culpritSx}>
+                <NameText name={nameOf(slowdown.culprit)} />
+              </Box>
+            )}
           </WidgetRow>
         ))}
       </WidgetList>
@@ -140,10 +148,18 @@ export function SlowdownsWidget({
           {t('slowdowns.earlier', { count: earlier })}
         </Typography>
       )}
-      {!compact && <WeekLine week={week} nameOf={nameOf} />}
+      {plan.week && <WeekLine week={week} nameOf={nameOf} />}
     </WidgetBody>
   );
 }
+
+const clockSx = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
+const culpritSx = {
+  minWidth: 0,
+  maxWidth: '100%',
+  marginInlineStart: 'auto',
+  color: 'text.secondary',
+} as const;
 
 /** The repeat offenders of the last seven days, as one sentence. */
 function WeekLine({
@@ -168,7 +184,9 @@ function WeekLine({
   if (ranked.length === 0) {
     return null;
   }
-  const ranking = ranked.map(({ name, count }) => `${isolate(name)} (${count})`).join(' · ');
+  const ranking = ranked
+    .map(({ name, count }) => `${isolate(shortened(name))} (${count})`)
+    .join(' · ');
   return (
     <Typography variant="small" sx={{ color: 'text.secondary' }}>
       {t('slowdowns.week', { count: week.value.length, ranking })}

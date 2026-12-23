@@ -9,7 +9,9 @@ function rowSx(compact: boolean): SxProps<Theme> {
   return (theme) => ({
     display: 'flex',
     alignItems: 'center',
-    gap: 2,
+    // A part that does not fit beside the others moves to the next line instead of being cut.
+    flexWrap: 'wrap',
+    columnGap: 2,
     minWidth: 0,
     paddingBlock: compact ? COMPACT_PADDING : ROW_PADDING,
     typography: compact ? 'small' : 'body1',

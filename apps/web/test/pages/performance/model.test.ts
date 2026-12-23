@@ -14,7 +14,6 @@ import {
   slowdownsIn,
   stuckMs,
 } from '../../../src/pages/performance/slowdowns.js';
-import { rowsThatFit } from '../../../src/pages/performance/tile-room.js';
 
 const at = (time: string): number => Date.parse(`2026-11-08T${time}:00.000Z`);
 const WINDOW = { startMs: at('00:00'), endMs: at('23:59'), nowMs: at('12:00') };
@@ -244,13 +243,5 @@ describe('formatting', () => {
 
   it('writes the time left as hours and minutes', () => {
     expect(formatHoursMinutes(215)).toBe('3:35');
-  });
-});
-
-describe('rowsThatFit', () => {
-  it('gives a taller tile more rows, and never none', () => {
-    expect(rowsThatFit({ w: 2, h: 2 }, 150, 34)).toBe(3);
-    expect(rowsThatFit({ w: 2, h: 3 }, 150, 34)).toBeGreaterThan(3);
-    expect(rowsThatFit({ w: 2, h: 1 }, 500, 34)).toBe(1);
   });
 });

@@ -6,10 +6,11 @@ import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { isolate } from './app-names.js';
 import { formatHoursMinutes, formatPercent } from './format.js';
+import { NameText } from './name-text.js';
 import type { Read } from './read.js';
 import { ReadFailed } from './read-failed.js';
+import { useFit } from './use-fit.js';
 import { WidgetBody } from './widget-body.js';
 import { WidgetList, WidgetRow } from './widget-row.js';
 
@@ -26,12 +27,10 @@ export interface BatteryDetailData {
 }
 
 /** How full the battery is, how worn it is and what is using it. */
-export function BatteryDetailWidget({
-  now,
-  cycles,
-  drains,
-  compact,
-}: BatteryDetailData & { readonly compact: boolean }): React.JSX.Element {
+export function BatteryDetailWidget(
+  props: BatteryDetailData & { readonly compact: boolean },
+): React.JSX.Element {
+  const { now, cycles, drains, compact } = props;
   const { t, i18n } = useTranslation('performance');
   const { language } = i18n;
   const charge = formatPercent(now.capacityPct, language);
@@ -39,7 +38,7 @@ export function BatteryDetailWidget({
     now.minutesRemaining === null
       ? t(`battery.status.${now.status}`)
       : t('battery.left', { time: formatHoursMinutes(now.minutesRemaining) });
-  const shownValue = <T,>(read: Read<T>, show: (value: T) => string | undefined): ReactNode => {
+  const shownValue = <T,>(read: Read<T>, show: (value: T) => ReactNode): ReactNode => {
     if (read.status === 'loading') {
       return t('battery.loading');
     }
@@ -49,7 +48,7 @@ export function BatteryDetailWidget({
     return show(read.value) ?? t('battery.unknown');
   };
   const rows: readonly { readonly key: string; readonly value: ReactNode }[] = [
-    ...(compact ? [{ key: 'charge', value: `${charge} · ${state}` }] : []),
+    { key: 'charge', value: `${charge} · ${state}` },
     { key: 'health', value: formatPercent(now.healthPct, language) },
     ...(compact
       ? []
@@ -64,31 +63,33 @@ export function BatteryDetailWidget({
     {
       key: 'drains',
       value: shownValue(drains, (apps) =>
-        apps.length === 0 ? undefined : apps.map(isolate).join(' · '),
+        apps.length === 0 ? undefined : apps.map((app) => <NameText key={app} name={app} />),
       ),
     },
   ];
+  // The ring says the charge itself. Without room for it, the charge is a row, and rows go
+  // from the end.
+  const plans = [
+    ...(compact ? [] : [{ ring: true, rows: rows.filter(({ key }) => key !== 'charge') }]),
+    ...rows.map((_, dropped) => ({ ring: false, rows: rows.slice(0, rows.length - dropped) })),
+  ];
+  const { ref, level } = useFit(plans.length, props);
+  const plan = plans[level] ?? { ring: false, rows: [] };
 
   return (
-    <WidgetBody>
+    <WidgetBody ref={ref}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, flexGrow: 1 }}>
-        {!compact && <Ring value={now.capacityPct} label={charge} note={state} />}
+        {plan.ring && <Ring value={now.capacityPct} label={charge} note={state} />}
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           <WidgetList>
-            {rows.map(({ key, value }) => (
+            {plan.rows.map(({ key, value }) => (
               <WidgetRow key={key} compact={compact}>
                 <Box component="span" sx={{ flexGrow: 1 }}>
                   {t(`battery.${key}`)}
                 </Box>
-                <Typography
-                  component="span"
-                  variant="inherit"
-                  noWrap={compact}
-                  title={typeof value === 'string' ? value : undefined}
-                  sx={{ color: 'text.secondary', maxWidth: '60%' }}
-                >
+                <Box component="span" sx={valueSx}>
                   {value}
-                </Typography>
+                </Box>
               </WidgetRow>
             ))}
           </WidgetList>
@@ -97,6 +98,18 @@ export function BatteryDetailWidget({
     </WidgetBody>
   );
 }
+
+const valueSx = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'flex-end',
+  columnGap: 2,
+  minWidth: 0,
+  maxWidth: '100%',
+  marginInlineStart: 'auto',
+  color: 'text.secondary',
+  '& > bdi + bdi::before': { content: '"· "' },
+} as const;
 
 const trackSx: SxProps<Theme> = (theme) => ({
   position: 'absolute',

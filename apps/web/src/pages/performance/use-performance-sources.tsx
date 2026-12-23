@@ -69,9 +69,7 @@ export function usePerformanceSources(client: GatewayClient, now: Date): Perform
     };
     return {
       status: 'ready',
-      render: ({ options, size }) => (
-        <SlowdownsWidget {...data} compact={isOn(options, 'compact')} size={size} />
-      ),
+      render: ({ options }) => <SlowdownsWidget {...data} compact={isOn(options, 'compact')} />,
     };
   });
 
