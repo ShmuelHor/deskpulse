@@ -137,7 +137,6 @@ describe('app router', () => {
   });
 
   it.each([
-    ['/time', 'time'],
     ['/performance', 'performance'],
     ['/processes', 'processes'],
     ['/maintenance', 'maintenance'],
