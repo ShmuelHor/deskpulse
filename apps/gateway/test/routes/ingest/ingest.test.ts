@@ -165,6 +165,18 @@ describe('POST /v1/ingest', () => {
     expect(calls.map((call) => call.key)).not.toContain('system POST /samples');
   });
 
+  it('accepts the empty batch of a paused agent, stores nothing and still answers', async () => {
+    const { response, calls } = await ingest(
+      { ...ALL_UP, 'focus POST /route': { deliver: [], queued: 0, rateLimited: 0, summary: null } },
+      { agentVersion: '0.1.0', samples: [] },
+    );
+
+    expect(response.statusCode).toBe(STATUS.OK);
+    expect(response.json()).toMatchObject({ accepted: 0, deliver: [], degraded: [] });
+    expect(response.json().mute).toBeDefined();
+    expect(calls.map((call) => call.key).filter((key) => !key.startsWith('focus '))).toEqual([]);
+  });
+
   it('sends no commands, only the system apps, when focus is off', async () => {
     const { response } = await ingest({ ...ALL_UP, 'focus GET /state': { active: false } });
 

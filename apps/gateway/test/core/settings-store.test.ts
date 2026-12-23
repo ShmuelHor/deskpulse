@@ -16,6 +16,7 @@ const CHANGED: Settings = {
   language: 'en',
   theme: 'dark',
   palette: 'navy',
+  trackingPaused: true,
   privacy: { excludedApps: ['keepassxc'] },
   thresholds: { memory: 15, cpu: 50, io: 35 },
   systemApps: ['org.gnome.Settings'],

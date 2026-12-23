@@ -72,8 +72,12 @@ describe('IngestBatch', () => {
     expect(IngestBatch.safeParse({ agentVersion: '0.1.0', samples }).success).toBe(true);
   });
 
-  it('rejects empty, oversized or unversioned batches', () => {
-    expect(IngestBatch.safeParse({ agentVersion: '0.1.0', samples: [] }).success).toBe(false);
+  it('accepts the empty batch a paused agent sends', () => {
+    expect(IngestBatch.safeParse({ agentVersion: '0.1.0', samples: [] }).success).toBe(true);
+    expect(IngestBatch.safeParse({ agentVersion: '0.1.0' }).success).toBe(false);
+  });
+
+  it('rejects oversized or unversioned batches', () => {
     expect(
       IngestBatch.safeParse({
         agentVersion: '0.1.0',
@@ -89,6 +93,14 @@ describe('IngestResult', () => {
     const result = { accepted: 6, deliver: [], queued: 0, degraded: ['battery'] };
     expect(IngestResult.safeParse(result).success).toBe(true);
     expect(IngestResult.safeParse({ ...result, accepted: -1 }).success).toBe(false);
+  });
+
+  it('carries the tracking state, which a gateway may leave out', () => {
+    const result = { accepted: 0, deliver: [], queued: 0, degraded: [] };
+    expect(IngestResult.parse(result).tracking).toBeUndefined();
+    expect(IngestResult.parse({ ...result, tracking: 'paused' }).tracking).toBe('paused');
+    expect(IngestResult.parse({ ...result, tracking: 'active' }).tracking).toBe('active');
+    expect(IngestResult.safeParse({ ...result, tracking: 'off' }).success).toBe(false);
   });
 
   it('carries mute and restore commands with the focus end and system apps', () => {
