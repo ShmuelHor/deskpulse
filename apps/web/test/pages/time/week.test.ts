@@ -2,7 +2,7 @@
 
 import { responseFixtures } from '@deskpulse/shared/fixtures/responses';
 import type { WeekReport } from '@deskpulse/shared/reports';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   appByDay,
@@ -39,6 +39,29 @@ describe('weekDates', () => {
       previousStart: '2026-10-25',
       todayIndex: 0,
     });
+  });
+});
+
+describe('weekDates across a clock change', () => {
+  // Israel moves to summer time on 2026-03-27 (23 hours) and back on 2026-10-25 (25 hours).
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    [new Date(2026, 2, 28, 0, 30), '2026-03-22', '2026-03-15', 6],
+    [new Date(2026, 2, 29, 23, 30), '2026-03-29', '2026-03-22', 0],
+    [new Date(2026, 9, 25, 23, 30), '2026-10-25', '2026-10-18', 0],
+    [new Date(2026, 9, 31, 0, 30), '2026-10-25', '2026-10-18', 6],
+  ])('keeps calendar days at %s', (now, start, previousStart, todayIndex) => {
+    vi.stubEnv('TZ', 'Asia/Jerusalem');
+    const local = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      now.getHours(),
+      now.getMinutes(),
+    );
+
+    expect(weekDates(local)).toEqual({ start, previousStart, todayIndex });
   });
 });
 

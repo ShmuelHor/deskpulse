@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { GatewayClient } from '../../api/gateway.js';
@@ -28,10 +29,23 @@ function sourceOf<T>(query: Query<T>, ready: (data: T) => WidgetSource): WidgetS
     : { status: 'loading' };
 }
 
+/** A day that ended while the page was open makes the cached weeks out of date. */
+function useRereadOnNewDay(day: string): void {
+  const queryClient = useQueryClient();
+  const seen = useRef(day);
+  useEffect(() => {
+    if (seen.current !== day) {
+      seen.current = day;
+      void queryClient.invalidateQueries({ queryKey: ['week'] });
+    }
+  }, [day, queryClient]);
+}
+
 /** The data and bodies of the Time page's widgets, on the reports API. */
 export function useTimeSources(client: GatewayClient, now: Date): WidgetSources {
   const { t } = useTranslation('time');
   const { start, previousStart, todayIndex } = weekDates(now);
+  useRereadOnNewDay(`${start}:${todayIndex}`);
   const week = useQuery(weekQuery(client, start));
   const previous = useQuery(weekQuery(client, previousStart));
   // Names only: without them the apps are still listed, by their IDs.
