@@ -91,6 +91,7 @@ export function SlowdownsWidget(props: SlowdownsWidgetProps): React.JSX.Element 
   const culprit = mainCulprit(rankApps(today, nameOf), today.length);
   const shown = today.slice(today.length - plan.rows);
   const earlier = today.length - shown.length;
+  const noonMs = new Date(day.startMs).setHours(MIDDAY_HOURS);
   const describe = (slowdown: Slowdown): string =>
     [
       clock(slowdown.startMs),
@@ -115,11 +116,11 @@ export function SlowdownsWidget(props: SlowdownsWidgetProps): React.JSX.Element 
         <DayStrip
           startMs={day.startMs}
           endMs={day.endMs}
-          ticks={[
-            clock(day.startMs),
-            clock(new Date(day.startMs).setHours(MIDDAY_HOURS)),
-            t('slowdowns.endOfDay'),
-          ]}
+          ticks={{
+            start: clock(day.startMs),
+            noon: { label: clock(noonMs), atMs: noonMs },
+            end: t('slowdowns.endOfDay'),
+          }}
           blocks={today.map((slowdown) => ({ ...slowdown, label: describe(slowdown) }))}
         />
       )}

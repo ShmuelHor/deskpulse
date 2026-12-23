@@ -1,7 +1,7 @@
 // biome-ignore-all lint/style/noMagicNumbers: the tests spell out times and sizes
 
 import type { Incident } from '@deskpulse/shared/system';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { appNamesFrom } from '../../../src/pages/performance/app-names.js';
 import { dayRangeOf } from '../../../src/pages/performance/day-range.js';
@@ -231,6 +231,22 @@ describe('dayRangeOf', () => {
     expect(day.startMs).toBe(new Date(2026, 10, 8).getTime());
     expect(day.endMs).toBe(new Date(2026, 10, 9).getTime());
     expect(day.weekStartMs).toBe(new Date(2026, 10, 2).getTime());
+  });
+});
+
+describe('dayRangeOf across a clock change', () => {
+  const HOUR_MS = 3_600_000;
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['the clocks go forward', 2, 29, 23],
+    ['the clocks go back', 9, 25, 25],
+  ])('spans the whole day when %s', (_, month, date, hours) => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+
+    const day = dayRangeOf(new Date(2026, month, date, 15));
+
+    expect((day.endMs - day.startMs) / HOUR_MS).toBe(hours);
   });
 });
 

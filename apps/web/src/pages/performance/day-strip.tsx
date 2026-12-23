@@ -34,12 +34,21 @@ function blockSx(start: string, width: string): SxProps<Theme> {
   });
 }
 
+function noonSx(start: string): SxProps<Theme> {
+  return { position: 'absolute', insetInlineStart: start, transform: 'translateX(-50%)' };
+}
+
+interface Tick {
+  readonly label: string;
+  readonly atMs: number;
+}
+
 interface DayStripProps {
   readonly blocks: readonly StripBlock[];
   readonly startMs: number;
   readonly endMs: number;
-  /** The hours under the strip, in order. */
-  readonly ticks: readonly string[];
+  /** The clock at the start, the middle and the end of the day. */
+  readonly ticks: { readonly start: string; readonly noon: Tick; readonly end: string };
 }
 
 /** The day as one bar, with a block for every slowdown. Time runs left to right in both languages. */
@@ -61,12 +70,20 @@ export function DayStrip({ blocks, startMs, endMs, ticks }: DayStripProps): Reac
           </Tooltip>
         ))}
       </Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-        {ticks.map((tick) => (
-          <Typography key={tick} variant="small" sx={{ color: 'text.secondary' }}>
-            {tick}
-          </Typography>
-        ))}
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          position: 'relative',
+          color: 'text.secondary',
+        }}
+      >
+        <Typography variant="small">{ticks.start}</Typography>
+        {/* Placed by time, so it stays under 12:00 on a 23 or 25 hour day. */}
+        <Typography variant="small" sx={noonSx(share(ticks.noon.atMs - startMs))}>
+          {ticks.noon.label}
+        </Typography>
+        <Typography variant="small">{ticks.end}</Typography>
       </Box>
     </Box>
   );
