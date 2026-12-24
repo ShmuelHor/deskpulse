@@ -11,8 +11,12 @@ import { ApplySavedSettings } from '../../src/app/apply-saved-settings.js';
 import { createQueryClient } from '../../src/app/query-client.js';
 import { bundledResources } from '../../src/i18n/bundled.js';
 import { createI18n } from '../../src/i18n/i18n.js';
-import { ThemeProvider } from '../../src/theme/theme-provider.js';
+import { ThemeProvider, useTheme } from '../../src/theme/theme-provider.js';
 import { fakeNotifier } from '../support/fake-notifier.js';
+
+function PaletteProbe(): React.JSX.Element {
+  return <output>{useTheme().palette}</output>;
+}
 
 function mount(client: GatewayClient): { i18n: ReturnType<typeof createI18n>; root: HTMLElement } {
   const root = document.createElement('html');
@@ -23,6 +27,7 @@ function mount(client: GatewayClient): { i18n: ReturnType<typeof createI18n>; ro
       <QueryClientProvider client={createQueryClient(fakeNotifier())}>
         <ThemeProvider root={root}>
           <ApplySavedSettings client={client} />
+          <PaletteProbe />
         </ThemeProvider>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -33,13 +38,14 @@ function mount(client: GatewayClient): { i18n: ReturnType<typeof createI18n>; ro
 afterEach(cleanup);
 
 describe('ApplySavedSettings', () => {
-  it('applies the saved language and theme', async () => {
-    const saved = { ...settingsFixture, language: 'he', theme: 'dark' };
+  it('applies the saved language, theme and palette', async () => {
+    const saved = { ...settingsFixture, language: 'he', theme: 'dark', palette: 'ocean' };
     const client = { request: vi.fn(() => Promise.resolve(saved)) } as unknown as GatewayClient;
     const { i18n, root } = mount(client);
 
     await waitFor(() => expect(i18n.resolvedLanguage).toBe('he'));
     await waitFor(() => expect(root.getAttribute('data-theme')).toBe('dark'));
+    await waitFor(() => expect(document.querySelector('output')?.textContent).toBe('ocean'));
   });
 
   it('keeps the defaults when the gateway is down', async () => {
