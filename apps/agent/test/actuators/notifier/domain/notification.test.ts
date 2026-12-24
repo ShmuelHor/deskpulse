@@ -112,3 +112,22 @@ describe('renderNotification', () => {
     expect(notification.openDashboardLabel).toBe('[notifications.action.openDashboard]');
   });
 });
+
+describe('renderNotification of a slowdown', () => {
+  it.each([
+    [{ culprit: 'node' }, 'Processor pressure peaked at 55%. Heaviest: node.'],
+    [{ culprit: '' }, 'Processor pressure peaked at 55%. Heaviest: an unknown app.'],
+    [{}, 'Processor pressure peaked at 55%. Heaviest: an unknown app.'],
+  ])('reads well with %o', (culprit, body) => {
+    const rendered = renderNotification({
+      alert: alert({
+        type: 'pressure-incident',
+        params: { resource: 'cpu', peak: 55, ...culprit },
+      }),
+      language: 'en',
+    });
+
+    expect(rendered.notification.body).toBe(body);
+    expect(rendered.missingParams).toEqual([]);
+  });
+});

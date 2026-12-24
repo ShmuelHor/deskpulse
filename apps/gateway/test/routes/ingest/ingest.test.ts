@@ -6,6 +6,7 @@ import {
 } from '@deskpulse/shared/fixtures/data';
 import { type IngestBatch, IngestResult } from '@deskpulse/shared/ingest';
 import { LIMITS } from '@deskpulse/shared/limits';
+import { DEFAULT_ALERT_SENSITIVITY } from '@deskpulse/shared/settings';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ServiceUnavailableError } from '../../../src/core/errors.js';
@@ -60,7 +61,8 @@ const ALL_UP: Partial<Record<CallKey, unknown>> = {
 
 const DEPS: IngestDeps = {
   privacy: () => Promise.resolve({ ...DEFAULT_SETTINGS, pauses: [] }),
-  thresholds: (): Promise<typeof THRESHOLDS> => Promise.resolve(THRESHOLDS),
+  alerting: (): Promise<{ thresholds: typeof THRESHOLDS }> =>
+    Promise.resolve({ thresholds: THRESHOLDS }),
   systemApps: (): Promise<readonly string[]> => Promise.resolve(['org.gnome.Settings']),
 };
 
@@ -132,6 +134,19 @@ describe('POST /v1/ingest', () => {
     expect(calls).toContainEqual({
       key: 'system POST /samples',
       body: { thresholds: THRESHOLDS, samples: [pressureSample] },
+    });
+  });
+
+  it('passes the chosen alert sensitivity to system, keeping it across a save without one', async () => {
+    const alertSensitivity = { ...DEFAULT_ALERT_SENSITIVITY, cpu: 'high' as const };
+    const store = memorySettings({ ...DEFAULT_SETTINGS, alertSensitivity });
+    await store.write(DEFAULT_SETTINGS);
+
+    const { alerting } = settingsDeps(store, recordingLogger().logger);
+
+    expect(await alerting()).toEqual({
+      thresholds: DEFAULT_SETTINGS.thresholds,
+      alertSensitivity,
     });
   });
 
@@ -319,9 +334,9 @@ describe('POST /v1/ingest', () => {
     const fromSaved = settingsDeps(memorySettings(saved), logger);
     const fromBroken = settingsDeps(broken, logger);
 
-    expect(await fromSaved.thresholds()).toEqual(THRESHOLDS);
+    expect(await fromSaved.alerting()).toEqual({ thresholds: THRESHOLDS });
     expect(await fromSaved.systemApps()).toEqual(['org.gnome.Settings']);
-    expect(await fromBroken.thresholds()).toEqual(DEFAULT_SETTINGS.thresholds);
+    expect(await fromBroken.alerting()).toEqual({ thresholds: DEFAULT_SETTINGS.thresholds });
     expect(lines).toContainEqual(expect.objectContaining({ msg: 'settings unreadable' }));
   });
 });

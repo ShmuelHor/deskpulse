@@ -1,6 +1,8 @@
 {
   "appName": "יומן",
-  "action": { "openDashboard": "פתיחת לוח הבקרה" },
+  "action": {
+    "openDashboard": "פתיחת לוח הבקרה"
+  },
   "batteryLow": {
     "title": "הסוללה חלשה",
     "body": "נותרו {{percent}}%. כדאי לחבר את המטען בקרוב."
@@ -28,5 +30,11 @@
   "memoryLeak": {
     "title": "ייתכן שיש דליפת זיכרון",
     "body": "{{comm}} גדל ב-{{mbPerHour}} MB בכל שעה."
-  }
+  },
+  "resource": {
+    "cpu": "המעבד",
+    "memory": "הזיכרון",
+    "io": "הדיסק"
+  },
+  "unknownApp": "לא ידוע"
 }

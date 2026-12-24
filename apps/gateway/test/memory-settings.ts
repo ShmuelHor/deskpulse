@@ -9,9 +9,18 @@ export function memorySettings(initial = DEFAULT_SETTINGS): SettingsStore {
   const layouts = new Map<string, StoredLayout>();
   return {
     read: () => Promise.resolve(stored),
-    readIngestSettings: () => Promise.resolve({ ...stored, pauses: [] }),
+    readIngestSettings: (): ReturnType<SettingsStore['readIngestSettings']> => {
+      const { alertSensitivity, ...rest } = stored;
+      return Promise.resolve({
+        ...rest,
+        ...(alertSensitivity === undefined ? {} : { alertSensitivity }),
+        pauses: [],
+      });
+    },
     write: (settings): Promise<Settings> => {
-      stored = settings;
+      // Like the real store, a write without levels keeps the stored ones.
+      const { alertSensitivity } = stored;
+      stored = { ...(alertSensitivity === undefined ? {} : { alertSensitivity }), ...settings };
       return Promise.resolve(stored);
     },
     readLayout: (page) => Promise.resolve(layouts.get(page) ?? null),

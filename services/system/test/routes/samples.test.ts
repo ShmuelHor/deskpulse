@@ -38,7 +38,7 @@ describe('POST /samples', () => {
     const body = SampleResult.parse(response.json());
     expect(body.accepted).toBe(samples.length);
     expect(body.alerts.map((alert) => Alert.parse(alert).params)).toEqual([
-      { resource: 'cpu', peak: HIGH_CPU, comm: 'node', pid: NODE_PID },
+      { resource: 'cpu', peak: HIGH_CPU, culprit: 'node', pid: NODE_PID },
     ]);
   });
 

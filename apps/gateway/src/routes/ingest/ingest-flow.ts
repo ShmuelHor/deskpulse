@@ -4,7 +4,6 @@ import { FocusState, type MuteDirective, type Profile } from '@deskpulse/shared/
 import { type IngestBatch, IngestResult, type TrackingState } from '@deskpulse/shared/ingest';
 import { appsFirstSeenAfterFirstSync } from '@deskpulse/shared/known-apps';
 import { LIMITS } from '@deskpulse/shared/limits';
-import type { Settings } from '@deskpulse/shared/settings';
 import type { FastifyBaseLogger } from 'fastify';
 
 import { SettingsUnavailableError } from '../../core/errors.js';
@@ -34,8 +33,10 @@ import {
 import { buildMuteDirective } from './mute-directive.js';
 import { splitBatch } from './split-batch.js';
 
-/** Where the gateway reads the user's load thresholds for the system service's `POST /samples`. */
-export type ThresholdsProvider = () => Promise<Settings['thresholds']>;
+/** What the system service's `POST /samples` needs to know about when to alert. */
+export type AlertingChoices = Pick<IngestSettings, 'thresholds' | 'alertSensitivity'>;
+
+export type AlertingProvider = () => Promise<AlertingChoices>;
 
 /** The apps the user never wants muted (`Settings.systemApps`). */
 export type SystemAppsProvider = () => Promise<readonly AppId[]>;
@@ -46,7 +47,7 @@ export type PrivacyChoices = Pick<IngestSettings, 'trackingPaused' | 'privacy' |
 export interface IngestDeps {
   /** `undefined` when the settings cannot be read, which is not the same as "nothing chosen". */
   readonly privacy: () => Promise<PrivacyChoices | undefined>;
-  readonly thresholds: ThresholdsProvider;
+  readonly alerting: AlertingProvider;
   readonly systemApps: SystemAppsProvider;
 }
 
@@ -63,7 +64,10 @@ export function settingsDeps(settings: SettingsStore, log: FastifyBaseLogger): I
   };
   return {
     privacy: read,
-    thresholds: async () => ((await read()) ?? DEFAULT_SETTINGS).thresholds,
+    alerting: async (): Promise<AlertingChoices> => {
+      const { thresholds, alertSensitivity } = (await read()) ?? DEFAULT_SETTINGS;
+      return { thresholds, ...(alertSensitivity === undefined ? {} : { alertSensitivity }) };
+    },
     systemApps: async () => ((await read()) ?? DEFAULT_SETTINGS).systemApps,
   };
 }
@@ -94,11 +98,11 @@ async function storeSamples(
         }),
     system.length === 0
       ? null
-      : deps.thresholds().then((thresholds) =>
+      : deps.alerting().then((alerting) =>
           services.call('system', {
             method: 'POST',
             path: '/samples',
-            body: { thresholds, samples: system },
+            body: { ...alerting, samples: system },
             response: AlertingReply,
           }),
         ),

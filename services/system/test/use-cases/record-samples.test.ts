@@ -1,4 +1,5 @@
 import { Alert } from '@deskpulse/shared/alerts';
+import { DEFAULT_ALERT_SENSITIVITY } from '@deskpulse/shared/settings';
 import { describe, expect, it } from 'vitest';
 
 import type { SampleBatch } from '../../src/contracts.js';
@@ -144,5 +145,50 @@ describe('recordSamples', () => {
         startMs: Date.parse(at('08:00:00')),
       },
     ]);
+  });
+});
+
+describe('recordSamples when the alert sensitivity changes', () => {
+  const CPU = 50;
+  const levels = (cpu: 'low' | 'normal' | 'high'): SampleBatch['alertSensitivity'] => ({
+    ...DEFAULT_ALERT_SENSITIVITY,
+    cpu,
+  });
+  const batch = (from: string, to: string, cpu: 'low' | 'normal' | 'high'): SampleBatch => ({
+    thresholds: THRESHOLDS,
+    alertSensitivity: levels(cpu),
+    samples: pressureRun(from, to, CPU),
+  });
+
+  it('ends an open slowdown that no longer counts, without another alert', async () => {
+    const store = createMemoryStore();
+    const opened = await recordSamples(store, batch('09:00:00', '09:00:30', 'normal'));
+
+    const lowered = await recordSamples(store, batch('09:00:35', '09:01:00', 'low'));
+
+    expect(opened.alerts).toHaveLength(1);
+    expect(lowered.alerts).toEqual([]);
+    expect(store.state().incidents).toMatchObject([{ endMs: Date.parse(at('09:00:35')) }]);
+  });
+
+  it('carries an open slowdown on when it still counts, without another alert', async () => {
+    const store = createMemoryStore();
+    await recordSamples(store, batch('09:00:00', '09:00:30', 'normal'));
+
+    const raised = await recordSamples(store, batch('09:00:35', '09:01:00', 'high'));
+
+    expect(raised.alerts).toEqual([]);
+    expect(store.state().incidents).toMatchObject([{ endMs: null }]);
+  });
+
+  it('opens a slowdown, once, for a level that now counts it', async () => {
+    const store = createMemoryStore();
+    const before = await recordSamples(store, batch('09:00:00', '09:00:30', 'low'));
+
+    const after = await recordSamples(store, batch('09:00:35', '09:01:00', 'normal'));
+
+    expect(before.alerts).toEqual([]);
+    expect(after.alerts).toHaveLength(1);
+    expect(store.state().incidents).toHaveLength(1);
   });
 });

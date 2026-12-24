@@ -1,4 +1,5 @@
 import { Alert } from '@deskpulse/shared/alerts';
+import { notificationMessages } from '@deskpulse/shared/notifications';
 import { describe, expect, it } from 'vitest';
 
 import { incidentAlert, uniqueAlerts } from '../../src/domain/alerts.js';
@@ -8,6 +9,7 @@ const OPENED = Date.parse('2026-11-08T09:00:20.000Z');
 const SUSTAINED_MS = 20_000;
 const MINUTE_MS = 60_000;
 const WORSE_PEAK = 70;
+const AVAILABLE_PCT = 3;
 const culprit = { pid: 42, comm: 'node', container: null, cpuPct: 97, rssBytes: 1_000 };
 
 function incident(overrides: Partial<IncidentState>): IncidentState {
@@ -31,15 +33,17 @@ describe('incidentAlert', () => {
       alertKey: 'system:cpu',
       type: 'pressure-incident',
       ts: '2026-11-08T09:00:20.000Z',
-      params: { resource: 'cpu', peak: 55, comm: 'node', pid: 42 },
+      params: { resource: 'cpu', peak: 55, culprit: 'node', pid: 42 },
     });
   });
 
   it('raises an alert near OOM', () => {
-    const alert = incidentAlert(incident({ type: 'memory-critical', culprits: [] }), OPENED);
+    const critical = incident({ type: 'memory-critical', culprits: [] });
+
+    const alert = incidentAlert(critical, OPENED, AVAILABLE_PCT);
 
     expect(alert).toMatchObject({ type: 'memory-critical' });
-    expect(alert.params).toEqual({ resource: 'memory-critical', peak: 55 });
+    expect(alert.params).toEqual({ availablePct: AVAILABLE_PCT });
   });
 
   it('raises an alert for overheating, with the temperature', () => {
@@ -54,10 +58,23 @@ describe('incidentAlert', () => {
     expect(Alert.parse(alert)).toMatchObject({
       alertKey: 'system:memory-leak:42',
       type: 'memory-leak',
-      params: { comm: 'node', pid: 42, bytesPerHour: 2e9 },
+      params: { comm: 'node', pid: 42, mbPerHour: 1907 },
     });
   });
 });
+
+it.each(['cpu', 'memory', 'io', 'memory-critical', 'thermal', 'memory-leak'] as const)(
+  'gives a %s alert every parameter its text declares, with and without a known app',
+  (type) => {
+    for (const culprits of [[culprit], []]) {
+      const alert = incidentAlert(incident({ type, culprits }), OPENED, AVAILABLE_PCT);
+
+      expect(Object.keys(alert.params)).toEqual(
+        expect.arrayContaining([...notificationMessages[alert.type].params]),
+      );
+    }
+  },
+);
 
 describe('uniqueAlerts', () => {
   it('keeps the first alert of each key', () => {

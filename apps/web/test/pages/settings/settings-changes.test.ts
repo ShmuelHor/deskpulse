@@ -28,7 +28,11 @@ describe('settings changes', () => {
     const sent = withChange(NO_CHANGES, { trackingPaused: true, excludedApps: { a: true } });
     const pending = withChange(sent, { excludedApps: { a: false } });
 
-    expect(withoutSaved(pending, sent)).toEqual({ excludedApps: { a: false }, systemApps: {} });
+    expect(withoutSaved(pending, sent)).toEqual({
+      excludedApps: { a: false },
+      systemApps: {},
+      alertSensitivity: {},
+    });
   });
 
   it('has nothing left once everything sent is saved', () => {

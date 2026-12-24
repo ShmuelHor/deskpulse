@@ -199,6 +199,9 @@ All of them: Fastify + TypeScript, Kysely over Postgres, `GET /health`, pino log
     | disk (warning / critical) | 90% / 97% | 85% / 95% | 80% / 90% |
 
     The gateway passes the levels with each `POST /samples`; the system service maps them to thresholds in `domain/`
+  - Until a level is chosen, the stored numeric thresholds apply (memory, cpu, io) with the `normal` temperature. A threshold the user had changed before the levels existed becomes the nearest level, and a value halfway between two levels is `normal`. Once a level is chosen, the levels decide
+  - A new level applies from the next batch. An open slowdown goes on while it still counts, and ends where it no longer does; neither raises another alert
+  - A web tab opened before the levels existed cannot read the settings once a level is chosen, until it is reloaded
   - "Needs attention" list: pending updates (security first), disk above the warning threshold, a container down, a slowdown right now, a heavy app
 - **API:** `POST /samples`, `GET /incidents?from&to`, `GET /culprits?days`, `GET /timeline?date`
 - **Wave 4 API:** `GET /slowdowns?from&to` replaces `/incidents` (T58), and `GET /machine`, `GET /attention`, `GET /connectivity?days` are added (T75)

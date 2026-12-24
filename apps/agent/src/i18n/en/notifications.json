@@ -1,6 +1,8 @@
 {
   "appName": "DeskPulse",
-  "action": { "openDashboard": "Open dashboard" },
+  "action": {
+    "openDashboard": "Open dashboard"
+  },
   "batteryLow": {
     "title": "Battery low",
     "body": "{{percent}}% left. Plug in the charger soon."
@@ -28,5 +30,11 @@
   "memoryLeak": {
     "title": "Possible memory leak",
     "body": "{{comm}} grows by {{mbPerHour}} MB per hour."
-  }
+  },
+  "resource": {
+    "cpu": "Processor",
+    "memory": "Memory",
+    "io": "Disk"
+  },
+  "unknownApp": "an unknown app"
 }

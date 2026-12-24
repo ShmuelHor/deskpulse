@@ -18,6 +18,7 @@ const MAX_FRACTION_DIGITS = 1;
 
 const APP_NAME_KEY = 'notifications.appName';
 const OPEN_DASHBOARD_KEY = 'notifications.action.openDashboard';
+const UNKNOWN_APP_KEY = 'notifications.unknownApp';
 
 /** A notification ready for `org.freedesktop.Notifications.Notify`. */
 export interface Notification {
@@ -45,6 +46,25 @@ export function urgencyFor(type: AlertType): Urgency {
   return CRITICAL_TYPES.has(type) ? CRITICAL_URGENCY : NORMAL_URGENCY;
 }
 
+/** An unknown culprit arrives empty or not at all, and a resource arrives as its identifier. */
+function inWords(
+  { type, params }: NotifyRequest['alert'],
+  language: Language,
+  translateKey: Translate,
+): AlertParams {
+  if (type !== 'pressure-incident') {
+    return params;
+  }
+  const { resource, culprit } = params;
+  return {
+    ...params,
+    culprit: culprit || translateKey(UNKNOWN_APP_KEY, language),
+    ...(typeof resource === 'string'
+      ? { resource: translateKey(`notifications.resource.${resource}`, language) }
+      : {}),
+  };
+}
+
 function formatParams(params: AlertParams, language: Language): Record<string, string> {
   const numbers = new Intl.NumberFormat(language, { maximumFractionDigits: MAX_FRACTION_DIGITS });
   return Object.fromEntries(
@@ -63,7 +83,7 @@ export function renderNotification(
   const messages = notificationMessages[alert.type];
   const body = interpolate(
     translateKey(messages.body, language),
-    formatParams(alert.params, language),
+    formatParams(inWords(alert, language, translateKey), language),
   );
   return {
     notification: {

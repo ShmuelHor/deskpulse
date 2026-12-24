@@ -1,5 +1,6 @@
 import { isBuiltInNeverMuted } from '@deskpulse/shared/never-muted';
 import type { Settings } from '@deskpulse/shared/settings';
+import { DEFAULT_ALERT_SENSITIVITY } from '@deskpulse/shared/settings';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -13,6 +14,7 @@ import { Switch } from '../../components/switch.js';
 import { Language } from '../../i18n/languages.js';
 import { ThemePreference } from '../../theme/theme.js';
 import { ChoiceField } from '../focus/choice-field.js';
+import { AlertSensitivitySection } from './alert-sensitivity-section.js';
 import { AppListSection, type KnownAppsRead } from './app-list-section.js';
 import { PalettePicker } from './palette-picker.js';
 import { SettingsSection } from './settings-section.js';
@@ -101,6 +103,11 @@ export function SettingsView({ client, saved, knownApps }: SettingsViewProps): R
           {t('tracking.hint')}
         </Typography>
       </SettingsSection>
+
+      <AlertSensitivitySection
+        levels={shown.alertSensitivity ?? DEFAULT_ALERT_SENSITIVITY}
+        onChange={(alertSensitivity): void => change({ alertSensitivity })}
+      />
 
       <AppListSection
         title={t('excludedApps.title')}

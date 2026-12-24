@@ -88,7 +88,13 @@
     "memoryLeak": {
       "title": "Possible memory leak",
       "body": "{{comm}} grows by {{mbPerHour}} MB per hour."
-    }
+    },
+    "resource": {
+      "cpu": "Processor",
+      "memory": "Memory",
+      "io": "Disk"
+    },
+    "unknownApp": "an unknown app"
   },
   "bannerProfile": "Profile {{name}}.",
   "bannerMuted": "Muted: {{apps}}.",
