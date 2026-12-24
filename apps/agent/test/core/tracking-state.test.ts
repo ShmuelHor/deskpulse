@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -53,6 +53,12 @@ describe('tracking state file', () => {
       expect(await loadTrackingState(path)).toEqual({ paused: true, source: 'unreadable' });
     },
   );
+
+  it('starts paused on a dangling symlink, which is not a first run', async () => {
+    await symlink(join(dir, 'gone'), path);
+
+    expect(await loadTrackingState(path)).toEqual({ paused: true, source: 'unreadable' });
+  });
 
   it('ignores the temporary file a killed write left behind', async () => {
     await saveTrackingState(path, true);

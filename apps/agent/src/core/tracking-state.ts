@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { ensurePrivateFile, writePrivateFileAtomic } from './private-fs.js';
 
@@ -24,13 +24,19 @@ function isMissing(error: unknown): boolean {
  */
 export async function loadTrackingState(path: string): Promise<LoadedTracking> {
   try {
-    await ensurePrivateFile(path);
-    const state = TrackingStateFile.parse(JSON.parse(await readFile(path, 'utf8')));
-    return { paused: state.paused, source: 'file' };
+    // The link itself: a dangling one is not a first run.
+    await lstat(path);
   } catch (error: unknown) {
     return isMissing(error)
       ? { paused: false, source: 'missing' }
       : { paused: true, source: 'unreadable' };
+  }
+  try {
+    await ensurePrivateFile(path);
+    const state = TrackingStateFile.parse(JSON.parse(await readFile(path, 'utf8')));
+    return { paused: state.paused, source: 'file' };
+  } catch {
+    return { paused: true, source: 'unreadable' };
   }
 }
 
