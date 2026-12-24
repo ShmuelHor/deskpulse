@@ -7,6 +7,10 @@ export interface SwitchProps {
   /** The accessible name; the switch shows no text of its own. */
   readonly label: string;
   readonly disabled?: boolean;
+  /** Lets a visible `<label htmlFor>` toggle the switch. */
+  readonly id?: string;
+  /** The element that explains the switch to screen readers. */
+  readonly describedBy?: string;
 }
 
 /** A knob on a `line` track that turns the accent when on. */
@@ -28,6 +32,8 @@ export function Switch({
   onChange,
   label,
   disabled = false,
+  id,
+  describedBy,
 }: SwitchProps): React.JSX.Element {
   return (
     <MuiSwitch
@@ -35,7 +41,7 @@ export function Switch({
       color="success"
       disabled={disabled}
       onChange={(_event, next): void => onChange(next)}
-      slotProps={{ input: { 'aria-label': label } }}
+      slotProps={{ input: { id, 'aria-label': label, 'aria-describedby': describedBy } }}
       sx={switchSx}
     />
   );

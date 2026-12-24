@@ -52,8 +52,8 @@ interface ThemeProviderProps {
 
 /**
  * Owns the color theme and the palette. `system` follows the OS live, through the
- * `prefers-color-scheme` media query. Saving the choices to the gateway settings
- * arrives with the Settings page (T47, T68); until then they last for the page's lifetime.
+ * `prefers-color-scheme` media query. The choices are kept in the gateway settings:
+ * the Settings page saves them and they are applied at startup.
  *
  * It also provides the MUI theme. `data-theme` on the root, which this provider
  * alone writes, switches MUI's color variables in CSS, so MUI is told neither
