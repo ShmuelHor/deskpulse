@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PALETTE, PaletteId, Settings } from '../src/settings.js';
+import {
+  DEFAULT_ALERT_SENSITIVITY,
+  DEFAULT_PALETTE,
+  PaletteId,
+  Settings,
+} from '../src/settings.js';
 
 const settings = {
   language: 'he',
@@ -11,6 +16,8 @@ const settings = {
   systemApps: ['org.gnome.Settings'],
   quietHours: { enabled: true, start: '22:00', end: '07:00' },
 };
+
+const RESOURCES = 5;
 
 describe('Settings', () => {
   it('accepts valid settings, with quiet hours on or off', () => {
@@ -47,5 +54,22 @@ describe('Settings', () => {
   it('requires a palette', () => {
     const { palette: _palette, ...withoutPalette } = settings;
     expect(Settings.safeParse(withoutPalette).success).toBe(false);
+  });
+
+  it('takes an alert sensitivity of exactly the five resources, each a known level', () => {
+    const levels = { ...DEFAULT_ALERT_SENSITIVITY, cpu: 'high' };
+    const accepts = (alertSensitivity: unknown): boolean =>
+      Settings.safeParse({ ...settings, alertSensitivity }).success;
+    const { disk: _disk, ...partial } = levels;
+
+    expect(accepts(levels)).toBe(true);
+    expect(accepts(partial)).toBe(false);
+    expect(accepts({ ...levels, gpu: 'low' })).toBe(false);
+    expect(accepts({ ...levels, cpu: 'off' })).toBe(false);
+  });
+
+  it('reads settings without an alert sensitivity, which means normal everywhere', () => {
+    expect(Settings.parse(settings).alertSensitivity).toBeUndefined();
+    expect(Object.values(DEFAULT_ALERT_SENSITIVITY)).toEqual(Array(RESOURCES).fill('normal'));
   });
 });

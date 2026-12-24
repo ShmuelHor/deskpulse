@@ -25,6 +25,27 @@ export type PaletteId = z.infer<typeof PaletteId>;
 
 export const DEFAULT_PALETTE: PaletteId = 'stone-mustard';
 
+/** How readily a resource raises its alert; the thresholds per level are in SPEC §5 system. */
+export const SensitivityLevel = z.enum(['low', 'normal', 'high']);
+export type SensitivityLevel = z.infer<typeof SensitivityLevel>;
+
+export const AlertSensitivity = z.strictObject({
+  memory: SensitivityLevel,
+  cpu: SensitivityLevel,
+  io: SensitivityLevel,
+  temperature: SensitivityLevel,
+  disk: SensitivityLevel,
+});
+export type AlertSensitivity = z.infer<typeof AlertSensitivity>;
+
+export const DEFAULT_ALERT_SENSITIVITY: Readonly<AlertSensitivity> = {
+  memory: 'normal',
+  cpu: 'normal',
+  io: 'normal',
+  temperature: 'normal',
+  disk: 'normal',
+};
+
 /** `gateway.settings`, the only data the gateway owns (SPEC §5 gateway). */
 export const Settings = z.strictObject({
   language: Language,
@@ -38,6 +59,11 @@ export const Settings = z.strictObject({
   }),
   /** `some avg10` thresholds that open an incident. Defaults: memory 10, cpu 40, io 30. */
   thresholds: z.strictObject({ memory: Percent, cpu: Percent, io: Percent }),
+  /**
+   * Absent means `DEFAULT_ALERT_SENSITIVITY`. It is left out until chosen, because an already
+   * open web tab rejects a key it does not know, and may send settings without it.
+   */
+  alertSensitivity: AlertSensitivity.optional(),
   /** Apps that must never be muted, on top of the built-in list in SPEC §4.2. */
   systemApps: z.array(AppId).max(LIMITS.listSize),
   quietHours: z.discriminatedUnion('enabled', [

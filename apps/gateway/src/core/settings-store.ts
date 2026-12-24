@@ -1,7 +1,7 @@
 import { createQueryBuilder } from '@deskpulse/service-kit/sql';
 import { StoredLayout } from '@deskpulse/shared/layouts/layout';
 import { LayoutPage } from '@deskpulse/shared/layouts/widget-catalog';
-import { DEFAULT_PALETTE, Settings } from '@deskpulse/shared/settings';
+import { AlertSensitivity, DEFAULT_PALETTE, Settings } from '@deskpulse/shared/settings';
 import type { FastifyBaseLogger } from 'fastify';
 import { type ColumnType, sql } from 'kysely';
 import type { Pool } from 'pg';
@@ -68,7 +68,12 @@ export interface SettingsStore {
 type Json = ColumnType<unknown, string, string>;
 
 interface GatewayTables {
-  settings: { id: boolean; value: Json };
+  settings: {
+    id: boolean;
+    value: Json;
+    /** Kept out of `value`, so the previous gateway can still read the row. */
+    alert_sensitivity: ColumnType<unknown, string | undefined, string>;
+  };
   /** Written by a trigger on `settings` alone. */
   tracking_pauses: { paused_at: Date; resumed_at: Date | null };
 }
@@ -77,8 +82,13 @@ interface GatewayTables {
  * What the settings row holds: the public settings plus `layouts`, one entry per page. Layouts
  * stay out of the public `Settings` schema, so `PUT /v1/settings` can neither send nor erase them.
  */
-const StoredSettings = Settings.extend({
+const StoredSettings = Settings.omit({ alertSensitivity: true }).extend({
   layouts: z.partialRecord(LayoutPage, StoredLayout).optional(),
+});
+
+const SettingsRow = z.object({
+  value: StoredSettings,
+  alert_sensitivity: AlertSensitivity.nullable(),
 });
 
 /**
@@ -95,12 +105,17 @@ export function createSettingsStore(pool: Pool): SettingsStore {
     return row === undefined ? undefined : StoredSettings.parse(row.value);
   };
   const read = async (): Promise<Settings> => {
-    const stored = await readStored();
-    if (stored === undefined) {
+    const row = await db
+      .selectFrom('settings')
+      .select(['value', 'alert_sensitivity'])
+      .where('id', '=', true)
+      .executeTakeFirst();
+    if (row === undefined) {
       return DEFAULT_SETTINGS;
     }
-    const { layouts: _layouts, ...settings } = stored;
-    return settings;
+    const { value, alert_sensitivity: alertSensitivity } = SettingsRow.parse(row);
+    const { layouts: _layouts, ...settings } = value;
+    return alertSensitivity === null ? settings : { ...settings, alertSensitivity };
   };
   return {
     read,
@@ -118,13 +133,20 @@ export function createSettingsStore(pool: Pool): SettingsStore {
       return { ...choices, pauses };
     },
     async write(settings): Promise<Settings> {
-      const value = JSON.stringify(Settings.parse(settings));
+      const { alertSensitivity, ...rest } = Settings.parse(settings);
+      const value = JSON.stringify(rest);
+      // Left out by an older web tab: what is stored then stays.
+      const sensitivity =
+        alertSensitivity === undefined
+          ? {}
+          : { alert_sensitivity: JSON.stringify(alertSensitivity) };
       // The saved layouts are carried over from the existing row, in the same statement.
       await db
         .insertInto('settings')
-        .values({ id: true, value })
+        .values({ id: true, value, ...sensitivity })
         .onConflict((conflict) =>
           conflict.column('id').doUpdateSet({
+            ...sensitivity,
             value: sql`${value}::jsonb || CASE WHEN settings.value ? 'layouts'
               THEN jsonb_build_object('layouts', settings.value -> 'layouts') ELSE '{}'::jsonb END`,
           }),
