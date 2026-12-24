@@ -45,6 +45,7 @@ const OLD_RESTOP = 3;
 const AFTER_OLD = 4;
 const LISTED_AT = 10;
 const LATER_READ = 100;
+const CLAMP_AT = 150;
 /** Each race gets its own stretch of time, clear of the sessions before it. */
 const RACE_FROM = 200;
 const RACE_GAP = 100;
@@ -168,6 +169,32 @@ describe.skipIf(!available)('held alerts kept per session', () => {
       expect(summary?.heldAlerts?.at(0)?.alert.alertKey).toBe('k1');
       expect(summary?.heldAlerts?.at(-1)?.alert.alertKey).toBe('newest');
       expect(await listQueue(store())).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'stops counting at the total the contract allows, and keeps an unrecorded one unrecorded',
+    async () => {
+      const started = await startFocus(store(), { minutes: FOCUS_MINUTES }, later(CLAMP_AT), ZONE);
+      const id = (started.state.active ? started.state.sessionId : undefined) ?? '';
+      const count = async (): Promise<unknown> => {
+        const { rows } = await database().query(
+          'SELECT held_total FROM focus_sessions WHERE id = $1',
+          [id],
+        );
+        return rows[0]?.held_total;
+      };
+      const setCount = (value: number | null): Promise<unknown> =>
+        database().query('UPDATE focus_sessions SET held_total = $1 WHERE id = $2', [value, id]);
+
+      await setCount(LIMITS.heldAlertsTotal - 1);
+      await routeIncoming(store(), { alerts: [thermal('a'), thermal('b')] }, later(CLAMP_AT + 1));
+      expect(await count()).toBe(LIMITS.heldAlertsTotal);
+
+      await setCount(null);
+      await routeIncoming(store(), { alerts: [thermal('c')] }, later(CLAMP_AT + 1));
+      expect(await count()).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

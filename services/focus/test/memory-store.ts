@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { QueuedAlert } from '@deskpulse/shared/alerts';
 import type { KnownApp, Profile } from '@deskpulse/shared/focus';
+import { LIMITS } from '@deskpulse/shared/limits';
 
 import type { FocusSession, StoredSession } from '../src/domain/focus-session.js';
 import { finishedAt, isFinished } from '../src/domain/summary.js';
@@ -134,7 +135,7 @@ function bind(state: State): FocusTransaction {
       state.held = [...others, ...own];
       state.sessions = state.sessions.map((s) =>
         s.id === sessionId && s.heldTotal !== null
-          ? { ...s, heldTotal: s.heldTotal + alerts.length }
+          ? { ...s, heldTotal: Math.min(s.heldTotal + alerts.length, LIMITS.heldAlertsTotal) }
           : s,
       );
     },
