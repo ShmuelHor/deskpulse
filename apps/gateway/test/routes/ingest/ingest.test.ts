@@ -313,7 +313,7 @@ describe('POST /v1/ingest', () => {
     };
     const broken = {
       ...memorySettings(),
-      read: () => Promise.reject(new Error('db down')),
+      readIngestSettings: () => Promise.reject(new Error('db down')),
     };
 
     const fromSaved = settingsDeps(memorySettings(saved), logger);

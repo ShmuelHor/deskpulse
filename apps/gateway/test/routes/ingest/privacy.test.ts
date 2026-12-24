@@ -38,12 +38,12 @@ const excluding: Settings = {
 
 const rejected: SettingsStore = {
   ...memorySettings(),
-  read: () => Promise.reject(new Error('db down')),
+  readIngestSettings: () => Promise.reject(new Error('db down')),
 };
 /** A stored row that no longer matches the schema fails the read the same way. */
 const invalid: SettingsStore = {
   ...memorySettings(),
-  read: () => Promise.reject(new TypeError('invalid settings row')),
+  readIngestSettings: () => Promise.reject(new TypeError('invalid settings row')),
 };
 
 describe('POST /v1/ingest and the privacy settings', () => {
@@ -165,6 +165,13 @@ describe('POST /v1/focus/known-apps and the excluded apps', () => {
     const { calls } = await send(memorySettings(excluding));
 
     expect(calls).toEqual([{ key: 'focus POST /known-apps', body: { items: [report.items[1]] } }]);
+  });
+
+  it('drops the report while tracking is paused', async () => {
+    const { status, calls } = await send(memorySettings(paused));
+
+    expect(status).toBe(STATUS.OK);
+    expect(calls).toEqual([]);
   });
 
   it('forwards nothing while the settings cannot be read, so the agent retries', async () => {

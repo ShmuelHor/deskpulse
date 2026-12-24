@@ -17,7 +17,8 @@ import type { RouteHandler } from '../../core/route-handler.js';
 import { orDegraded, type ServiceClient } from '../../core/service-client.js';
 import {
   DEFAULT_SETTINGS,
-  readSettingsIfReadable,
+  type IngestSettings,
+  readIngestSettingsIfReadable,
   type SettingsStore,
 } from '../../core/settings-store.js';
 import {
@@ -54,9 +55,9 @@ export interface IngestDeps {
  * choices have no safe default, so they come back as `undefined`.
  */
 export function settingsDeps(settings: SettingsStore, log: FastifyBaseLogger): IngestDeps {
-  let current: Promise<Settings | undefined> | undefined;
-  const read = (): Promise<Settings | undefined> => {
-    current ??= readSettingsIfReadable(settings, log);
+  let current: Promise<IngestSettings | undefined> | undefined;
+  const read = (): Promise<IngestSettings | undefined> => {
+    current ??= readIngestSettingsIfReadable(settings, log);
     return current;
   };
   return {

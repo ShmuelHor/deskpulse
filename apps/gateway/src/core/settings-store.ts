@@ -25,10 +25,21 @@ export const DEFAULT_SETTINGS: Settings = {
   quietHours: { enabled: false },
 };
 
+/** The settings ingest and the known-apps report depend on. */
+const IngestSettings = z.object(
+  Settings.pick({ trackingPaused: true, privacy: true, thresholds: true, systemApps: true }).shape,
+);
+export type IngestSettings = z.infer<typeof IngestSettings>;
+
 /** `gateway.settings`, the only data the gateway owns (SPEC §5 gateway). */
 export interface SettingsStore {
   /** The stored settings, or the defaults when none were saved yet. */
   read(): Promise<Settings>;
+  /**
+   * Only what ingest depends on, so an invalid value elsewhere in the row (a page layout, say)
+   * does not stop the agent's batches. The defaults when none were saved yet.
+   */
+  readIngestSettings(): Promise<IngestSettings>;
   /** Replaces all settings and returns what is now stored. */
   write(settings: Settings): Promise<Settings>;
   /**
@@ -64,12 +75,10 @@ const StoredSettings = Settings.extend({
  */
 export function createSettingsStore(pool: Pool): SettingsStore {
   const db = createQueryBuilder<GatewayTables>(pool);
+  const readRow = (): Promise<{ value: unknown } | undefined> =>
+    db.selectFrom('settings').select('value').where('id', '=', true).executeTakeFirst();
   const readStored = async (): Promise<z.infer<typeof StoredSettings> | undefined> => {
-    const row = await db
-      .selectFrom('settings')
-      .select('value')
-      .where('id', '=', true)
-      .executeTakeFirst();
+    const row = await readRow();
     return row === undefined ? undefined : StoredSettings.parse(row.value);
   };
   const read = async (): Promise<Settings> => {
@@ -82,6 +91,10 @@ export function createSettingsStore(pool: Pool): SettingsStore {
   };
   return {
     read,
+    async readIngestSettings(): Promise<IngestSettings> {
+      const row = await readRow();
+      return IngestSettings.parse(row === undefined ? DEFAULT_SETTINGS : row.value);
+    },
     async write(settings): Promise<Settings> {
       const value = JSON.stringify(Settings.parse(settings));
       // The saved layouts are carried over from the existing row, in the same statement.
@@ -125,16 +138,16 @@ export function createSettingsStore(pool: Pool): SettingsStore {
 }
 
 /**
- * The settings, or `undefined` when they cannot be read; the failure is logged.
- * For choices where a default would be wrong, such as the tracking pause and the
- * excluded apps: "unreadable" must never look like "not paused" (SPEC §4.4).
+ * What ingest depends on, or `undefined` when it cannot be read; the failure is
+ * logged. A default would be wrong for the tracking pause and the excluded apps:
+ * "unreadable" must never look like "not paused" (SPEC §4.4).
  */
-export async function readSettingsIfReadable(
+export async function readIngestSettingsIfReadable(
   store: SettingsStore,
   log: FastifyBaseLogger,
-): Promise<Settings | undefined> {
+): Promise<IngestSettings | undefined> {
   try {
-    return await store.read();
+    return await store.readIngestSettings();
   } catch (error: unknown) {
     log.warn({ err: error }, 'settings unreadable');
     return undefined;
@@ -149,5 +162,10 @@ export async function readSettingsOrDefaults(
   store: SettingsStore,
   log: FastifyBaseLogger,
 ): Promise<Settings> {
-  return (await readSettingsIfReadable(store, log)) ?? DEFAULT_SETTINGS;
+  try {
+    return await store.read();
+  } catch (error: unknown) {
+    log.warn({ err: error }, 'settings unreadable; used the defaults');
+    return DEFAULT_SETTINGS;
+  }
 }

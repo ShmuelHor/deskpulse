@@ -78,6 +78,38 @@ describe.skipIf(!available)('createSettingsStore', () => {
     expect(await store().read()).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('still reads what ingest needs when another part of the row is invalid', async () => {
+    const settings = store();
+    await settings.write(CHANGED);
+    await database?.pool.query(
+      `UPDATE settings SET value = value || '{"layouts":{"time":{"version":99}}}'::jsonb`,
+    );
+
+    await expect(settings.read()).rejects.toThrow();
+    expect(await settings.readIngestSettings()).toEqual({
+      trackingPaused: true,
+      privacy: CHANGED.privacy,
+      thresholds: CHANGED.thresholds,
+      systemApps: CHANGED.systemApps,
+    });
+    await database?.pool.query(`UPDATE settings SET value = value - 'layouts'`);
+    await settings.write(DEFAULT_SETTINGS);
+  });
+
+  it('fails the ingest read when one of the settings ingest needs is invalid', async () => {
+    const settings = store();
+    await settings.write(CHANGED);
+    await database?.pool.query(
+      `UPDATE settings SET value = value || '{"trackingPaused":"yes"}'::jsonb`,
+    );
+
+    await expect(settings.readIngestSettings()).rejects.toThrow();
+    await database?.pool.query(
+      `UPDATE settings SET value = value || '{"trackingPaused":false}'::jsonb`,
+    );
+    await settings.write(DEFAULT_SETTINGS);
+  });
+
   it('has no layout for a page until one is saved', async () => {
     expect(await store().readLayout('time')).toBeNull();
   });

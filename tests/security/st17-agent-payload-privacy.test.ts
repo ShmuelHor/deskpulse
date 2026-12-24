@@ -83,6 +83,8 @@ async function collectPayload(root: string): Promise<string> {
   if (collector.collect === undefined) {
     throw new Error('the pressure collector polls');
   }
+  // The first poll only takes the CPU baseline.
+  await collector.collect(context());
   const samples = await collector.collect(context());
   expect(samples.map((sample) => sample.kind)).toEqual(['pressure', 'processes']);
   return JSON.stringify(samples);
