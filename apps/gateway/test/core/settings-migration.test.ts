@@ -17,6 +17,7 @@ import { createSettingsStore, DEFAULT_SETTINGS } from '../../src/core/settings-s
 const STARTUP_TIMEOUT_MS = 240_000;
 const PAUSE_MIGRATION = '1762588800003_add-tracking-paused-setting.sql';
 const SENSITIVITY_MIGRATION = '1762588800005_add-alert-sensitivity.sql';
+const MAPPING_MIGRATION = '1762588800006_map-thresholds-to-sensitivity.sql';
 const EARLIER_MIGRATIONS = [
   '1762588800000_create-settings.sql',
   '1762588800001_drop-store-titles-setting.sql',
@@ -184,6 +185,53 @@ describe.skipIf(!available)('gateway migration for the palette', () => {
 
       expect(await store.read()).not.toHaveProperty('alertSensitivity');
       expect((await pool.query('SELECT value FROM settings')).rows).toEqual(rows);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it.each([
+    [{ memory: 10, cpu: 40, io: 30 }, null],
+    [{ memory: 15, cpu: 50, io: 25 }, null],
+    [
+      { memory: 16, cpu: 32, io: 38 },
+      { memory: 'low', cpu: 'high', io: 'low' },
+    ],
+    [
+      { memory: 7, cpu: 90, io: 1 },
+      { memory: 'high', cpu: 'low', io: 'high' },
+    ],
+  ])('maps the thresholds %o to the nearest levels', async (thresholds, levels) => {
+    if (postgres === undefined) {
+      throw new Error('The database did not start');
+    }
+    const pool = createPool(
+      {
+        host: postgres.host,
+        port: postgres.port,
+        database: 'postgres',
+        user: 'gateway',
+        schema: 'gateway',
+        password: postgres.passwords.gateway,
+      },
+      'gateway-migration-test-5',
+    );
+    try {
+      const up = (await readFile(join(MIGRATIONS_DIR, MAPPING_MIGRATION), 'utf8')).split(
+        '-- Down Migration',
+      )[0];
+      const store = createSettingsStore(pool);
+      await pool.query(
+        "UPDATE settings SET alert_sensitivity = NULL, value = jsonb_set(value, '{thresholds}', $1)",
+        [JSON.stringify(thresholds)],
+      );
+
+      await pool.query(up ?? '');
+      await pool.query(up ?? '');
+
+      expect((await store.read()).alertSensitivity).toEqual(
+        levels === null ? undefined : { ...levels, temperature: 'normal', disk: 'normal' },
+      );
     } finally {
       await pool.end();
     }

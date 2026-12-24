@@ -83,6 +83,8 @@ describe.skipIf(!available)('createSettingsStore', () => {
     );
     expect(row?.rows).toEqual([{ in_value: false }]);
 
+    expect((await settings.readIngestSettings()).alertSensitivity).toEqual(alertSensitivity);
+
     // An older web tab sends none, and nothing is lost.
     expect(await settings.write(CHANGED)).toEqual({ ...CHANGED, alertSensitivity });
     await settings.write({ ...DEFAULT_SETTINGS, alertSensitivity: DEFAULT_ALERT_SENSITIVITY });

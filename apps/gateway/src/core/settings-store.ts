@@ -36,7 +36,13 @@ const MAX_PAUSES = 1_000;
 const PauseRows = z
   .array(z.object({ paused_at: z.date(), resumed_at: z.date().nullable() }))
   .max(MAX_PAUSES);
+/** An invalid value must not stop the batches: the stored thresholds apply instead. */
+const IngestSensitivity = z.object({
+  alert_sensitivity: AlertSensitivity.nullable().optional().catch(null),
+});
 export type IngestSettings = z.infer<typeof IngestChoices> & {
+  /** Absent while the user chose no level. */
+  readonly alertSensitivity?: AlertSensitivity;
   /** Every recorded pause, the open one included. */
   readonly pauses: readonly Pause[];
 };
@@ -98,18 +104,18 @@ const SettingsRow = z.object({
  */
 export function createSettingsStore(pool: Pool): SettingsStore {
   const db = createQueryBuilder<GatewayTables>(pool);
-  const readRow = (): Promise<{ value: unknown } | undefined> =>
-    db.selectFrom('settings').select('value').where('id', '=', true).executeTakeFirst();
+  const readRow = (): Promise<{ value: unknown; alert_sensitivity: unknown } | undefined> =>
+    db
+      .selectFrom('settings')
+      .select(['value', 'alert_sensitivity'])
+      .where('id', '=', true)
+      .executeTakeFirst();
   const readStored = async (): Promise<z.infer<typeof StoredSettings> | undefined> => {
     const row = await readRow();
     return row === undefined ? undefined : StoredSettings.parse(row.value);
   };
   const read = async (): Promise<Settings> => {
-    const row = await db
-      .selectFrom('settings')
-      .select(['value', 'alert_sensitivity'])
-      .where('id', '=', true)
-      .executeTakeFirst();
+    const row = await readRow();
     if (row === undefined) {
       return DEFAULT_SETTINGS;
     }
@@ -130,7 +136,12 @@ export function createSettingsStore(pool: Pool): SettingsStore {
         fromMs: paused_at.getTime(),
         toMs: resumed_at?.getTime() ?? null,
       }));
-      return { ...choices, pauses };
+      const sensitivity = IngestSensitivity.parse(row ?? {}).alert_sensitivity;
+      return {
+        ...choices,
+        pauses,
+        ...(sensitivity ? { alertSensitivity: sensitivity } : {}),
+      };
     },
     async write(settings): Promise<Settings> {
       const { alertSensitivity, ...rest } = Settings.parse(settings);
