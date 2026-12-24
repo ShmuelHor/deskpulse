@@ -120,7 +120,7 @@ Every actuator is reached only through a confirmed command (§4.3), except the n
 | docker | `stop`, `start`, `rm` (stopped containers), `image prune` (dangling images), only with existing access. DeskPulse's own containers and images are refused |
 | folder sizes | Measures the top folders of `$HOME` on demand for the Maintenance page |
 
-**Muter safety.** The original value is saved in `~/.local/state/deskpulse/mute-state.json` before every change, and restored on startup and whenever focus has ended. An app must never stay muted after a crash.
+**Muter safety.** The original value is saved in `~/.local/state/deskpulse/mute-state.json` before every change, and restored on startup and whenever focus has ended. An app must never stay muted after a crash. The muter unmutes only what the ingest reply names, so every reply with a mute decision, with or without a session, lists the known and profile apps that should not be muted now; the agent restores those it had muted.
 
 **Never muted and never ended:** `gnome-*`, `org.gnome.*`, `org.freedesktop.*`, `io.snapcraft.*`, `update-manager`, DeskPulse itself, `desktop-security-center`, `firmware-updater`, `snapd-desktop-integration`, `snap-store`, `nm-connection-editor`, `im-config`, and every app on the user's "never mute" list. IDs are matched with dots and dashes treated alike and without case (the agent reports `org-gnome-settings`; a snap's doubled name such as `firmware-updater-firmware-updater` counts as the name). The gateway filters these out of every mute command, and the agent's muter refuses them again as a last line of defense.
 

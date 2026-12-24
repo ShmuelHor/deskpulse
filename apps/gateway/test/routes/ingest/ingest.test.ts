@@ -177,13 +177,28 @@ describe('POST /v1/ingest', () => {
     expect(calls.map((call) => call.key).filter((key) => !key.startsWith('focus '))).toEqual([]);
   });
 
-  it('sends no commands, only the system apps, when focus is off', async () => {
+  it('mutes nothing and names what to restore when focus is off', async () => {
     const { response } = await ingest({ ...ALL_UP, 'focus GET /state': { active: false } });
 
-    expect(response.json()).toMatchObject({
-      mute: { mute: [], restore: [], systemApps: ['org.gnome.Settings'] },
-    });
+    const { mute } = response.json();
+    expect(mute).toMatchObject({ mute: [], systemApps: ['org.gnome.Settings'] });
+    expect(mute.restore).toEqual(expect.arrayContaining(profileFixture.mutedApps));
+    expect(mute).not.toHaveProperty('endsAt');
   });
+
+  it.each(['focus GET /state', 'focus GET /profiles', 'focus GET /known-apps'] as const)(
+    'neither mutes nor restores when %s fails with focus off',
+    async (failing) => {
+      const { response } = await ingest({
+        ...ALL_UP,
+        'focus GET /state': { active: false },
+        [failing]: new ServiceUnavailableError('focus', 'timeout'),
+      });
+
+      expect(response.json()).toMatchObject({ degraded: ['focus'] });
+      expect(response.json()).not.toHaveProperty('mute');
+    },
+  );
 
   it('fails the batch when a service that stores samples is down, so the agent retries', async () => {
     const { response } = await ingest({

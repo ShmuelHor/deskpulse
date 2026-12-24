@@ -1,8 +1,7 @@
 import type { Alert } from '@deskpulse/shared/alerts';
 import type { AppId, ServiceName } from '@deskpulse/shared/common';
-import { FocusState, type MuteDirective, type Profile } from '@deskpulse/shared/focus';
+import { FocusState, type MuteDirective } from '@deskpulse/shared/focus';
 import { IngestResult } from '@deskpulse/shared/ingest';
-import { appsFirstSeenAfterFirstSync } from '@deskpulse/shared/known-apps';
 import { LIMITS } from '@deskpulse/shared/limits';
 import type { Settings } from '@deskpulse/shared/settings';
 import type { FastifyBaseLogger } from 'fastify';
@@ -147,43 +146,33 @@ async function decide(
   };
 }
 
-/** The apps "mute new apps" adds to the mute list, read only when the active profile has it on. */
-async function readKnownApps(
-  services: ServiceClient,
-  state: FocusState,
-  profiles: readonly Profile[],
-): Promise<AppId[] | null> {
-  const active = state.active ? profiles.find((profile) => profile.id === state.profileId) : null;
-  if (active?.muteNewApps !== true) {
-    return [];
-  }
-  const known = await orDegraded('focus', () =>
-    services.call('focus', { method: 'GET', path: '/known-apps', response: KnownAppsReply }),
-  );
-  return known.value === null ? null : appsFirstSeenAfterFirstSync(known.value.items);
-}
-
+/**
+ * The mute decision, which needs the profiles and the known apps with or without
+ * a session: they say what to restore. Any read that fails means no decision, so
+ * the agent neither mutes nor restores on a guess.
+ */
 async function readMute(services: ServiceClient, deps: IngestDeps): Promise<MuteDirective | null> {
   // After `/route`, which closes a session that has run out.
-  const state = await orDegraded('focus', () =>
-    services.call('focus', { method: 'GET', path: '/state', response: FocusState }),
+  const [state, profiles, known] = await Promise.all([
+    orDegraded('focus', () =>
+      services.call('focus', { method: 'GET', path: '/state', response: FocusState }),
+    ),
+    orDegraded('focus', () =>
+      services.call('focus', { method: 'GET', path: '/profiles', response: ProfilesReply }),
+    ),
+    orDegraded('focus', () =>
+      services.call('focus', { method: 'GET', path: '/known-apps', response: KnownAppsReply }),
+    ),
+  ]);
+  if (state.value === null || profiles.value === null || known.value === null) {
+    return null;
+  }
+  return buildMuteDirective(
+    state.value,
+    profiles.value.items,
+    await deps.systemApps(),
+    known.value.items,
   );
-  if (state.value === null) {
-    return null;
-  }
-  const profiles = state.value.active
-    ? await orDegraded('focus', () =>
-        services.call('focus', { method: 'GET', path: '/profiles', response: ProfilesReply }),
-      )
-    : { value: { items: [] } };
-  if (profiles.value === null) {
-    return null;
-  }
-  const known = await readKnownApps(services, state.value, profiles.value.items);
-  if (known === null) {
-    return null;
-  }
-  return buildMuteDirective(state.value, profiles.value.items, await deps.systemApps(), known);
 }
 
 /**
