@@ -43,6 +43,7 @@ export function securityGateway(options: Partial<GatewayOptions> = {}): Promise<
     services: { call: () => Promise.reject(new Error('no services in the security suite')) },
     settings: {
       read: () => Promise.reject(NO_DATABASE),
+      readIngestSettings: () => Promise.reject(NO_DATABASE),
       write: () => Promise.reject(NO_DATABASE),
       readLayout: () => Promise.reject(NO_DATABASE),
       writeLayout: () => Promise.reject(NO_DATABASE),

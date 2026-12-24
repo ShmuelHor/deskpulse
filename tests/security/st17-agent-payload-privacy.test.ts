@@ -19,6 +19,8 @@ import {
   dockerAvailable,
   startPostgres,
 } from './lib/disposable-postgres.js';
+import { agentHeaders, STATUS } from './lib/gateway.js';
+import { privacyGateway } from './lib/privacy-gateway.js';
 
 // Distinctive markers, so a match can only mean a leak. Built at runtime and
 // low-entropy, so gitleaks never sees a token-shaped literal (ST02).
@@ -81,6 +83,8 @@ async function collectPayload(root: string): Promise<string> {
   if (collector.collect === undefined) {
     throw new Error('the pressure collector polls');
   }
+  // The first poll only takes the CPU baseline.
+  await collector.collect(context());
   const samples = await collector.collect(context());
   expect(samples.map((sample) => sample.kind)).toEqual(['pressure', 'processes']);
   return JSON.stringify(samples);
@@ -259,5 +263,57 @@ describe.skipIf(!available)('ST17 stored title setting is removed', () => {
     } finally {
       await pool.end();
     }
+  });
+});
+
+// SPEC §4.4: nothing about an excluded app, and no sample while paused, reaches a service.
+describe('ST17 excluded apps and the tracking pause', () => {
+  const HIDDEN = 'st17-hidden-app';
+  const TS = '2026-11-10T08:00:00.000Z';
+  const batch = {
+    agentVersion: '0.0.0',
+    samples: [
+      { kind: 'window', ts: TS, wmClass: HIDDEN, pid: 4321, locked: false },
+      {
+        kind: 'processes',
+        ts: TS,
+        processes: [
+          { pid: 9, comm: HIDDEN, cpuPct: 1, rssBytes: 1, ioBytesPerSec: 0 },
+          { pid: 4321, comm: 'st17-helper', cpuPct: 1, rssBytes: 1, ioBytesPerSec: 0 },
+        ],
+      },
+    ],
+  };
+  const report = { items: [{ appId: HIDDEN, name: 'Hidden', source: 'desktop' }] };
+
+  async function send(saved: Partial<Settings>): Promise<string> {
+    const { app, sent } = await privacyGateway(saved);
+    try {
+      for (const [url, payload] of [
+        ['/v1/ingest', batch],
+        ['/v1/focus/known-apps', report],
+      ] as const) {
+        const response = await app.inject({ method: 'POST', url, headers: agentHeaders, payload });
+        expect(response.statusCode).toBe(STATUS.OK);
+      }
+      return sent();
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('sends no service an excluded app, in samples, process lists or known apps', async () => {
+    const sent = await send({ privacy: { excludedApps: [HIDDEN] } });
+
+    expect(sent).toContain('system POST /samples');
+    expect(sent).not.toContain(HIDDEN);
+    expect(sent).not.toContain('st17-helper');
+  });
+
+  it('sends no data service a sample while tracking is paused', async () => {
+    const sent = await send({ trackingPaused: true });
+
+    expect(sent).not.toContain('sessions POST /samples');
+    expect(sent).not.toContain('system POST /samples');
   });
 });

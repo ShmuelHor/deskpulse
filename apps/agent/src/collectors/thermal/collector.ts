@@ -54,6 +54,9 @@ export function createThermalCollector(options: ThermalCollectorOptions): Collec
     kind: 'collector',
     name: THERMAL_COLLECTOR_NAME,
     intervalMs: THERMAL_INTERVAL_MS,
+    reset(): void {
+      previousCounts = undefined;
+    },
     async collect(context): Promise<readonly ThermalSample[]> {
       const found = await discover(context);
       if (found.temperatures.length === 0) {

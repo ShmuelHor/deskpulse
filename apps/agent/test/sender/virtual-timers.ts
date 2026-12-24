@@ -34,6 +34,11 @@ export class VirtualTimers {
     this.pending = this.pending.filter((entry) => entry.id !== handle);
   }
 
+  /** How many timers were ever armed, to wait for the next one. */
+  get armedTotal(): number {
+    return this.nextId;
+  }
+
   /** The delays still armed, relative to now. */
   get armedDelays(): number[] {
     return this.pending.map((entry) => entry.at - this.now);

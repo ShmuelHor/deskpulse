@@ -30,7 +30,7 @@ Remote takeover of the machine is out of scope. Anything that does not serve one
 | A2 | **API exposed to the local network** | Ports bound to `127.0.0.1` only. Internal services on an `internal: true` network | T10 | ST01 |
 | A3 | **A malicious website sends requests to localhost** (CSRF) | `HttpOnly; SameSite=Strict` cookie, a CSRF token on every state-changing request, `Origin` check, CORS for 4710 only | T19 | ST05, ST06 |
 | A4 | **DNS rebinding** | `Host` allowlist: only `127.0.0.1:4711` and `localhost:4711`, otherwise 421 | T19 | ST04 |
-| A5 | **A local process impersonates the agent** | Bearer `AGENT_TOKEN` (32 bytes), `.env` at `0600`, comparison with `timingSafeEqual` | T02, T19 | ST03, ST15 |
+| A5 | **A local process impersonates the agent** | Bearer `AGENT_TOKEN` (32 bytes), `.env` at `0600`, comparison with `timingSafeEqual`. Residual: a local process that takes port 4711 while the gateway is down receives the token and could answer `tracking: active`, resuming a paused agent | T02, T19 | ST03, ST15 |
 | A6 | **XSS through an app name, a process name or a container name** (all external input) | React escaping only, a lint rule banning `dangerouslySetInnerHTML`, CSP `script-src 'self'` with no inline script | T11, T26 | ST07, ST13 |
 | A7 | **Command injection in the muter, updates or Docker actions** | `execFile` with an args array only. app-id validated against `^[a-zA-Z0-9._-]{1,128}$`, container IDs against `^[a-f0-9]{12,64}$` | T34, T76, T79 | ST14 |
 | A8 | **SQL injection** | Parameterized queries only. A lint rule banning template strings inside `query()` | T09 | ST12 |

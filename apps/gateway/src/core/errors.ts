@@ -130,6 +130,13 @@ export class ServiceUnavailableError extends GatewayError {
   }
 }
 
+/** The saved settings cannot be read, and the request cannot be handled safely without them. */
+export class SettingsUnavailableError extends GatewayError {
+  constructor() {
+    super('SERVICE_UNAVAILABLE', HTTP_SERVICE_UNAVAILABLE, 'Service unavailable');
+  }
+}
+
 /** The body clients see for every error. */
 export interface ErrorBody {
   readonly error: {
