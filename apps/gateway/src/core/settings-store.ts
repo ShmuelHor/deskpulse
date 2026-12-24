@@ -197,19 +197,3 @@ export async function readIngestSettingsIfReadable(
     return undefined;
   }
 }
-
-/**
- * The settings, or the defaults when they cannot be read. For callers that
- * must not fail because of a settings problem, such as a focus start.
- */
-export async function readSettingsOrDefaults(
-  store: SettingsStore,
-  log: FastifyBaseLogger,
-): Promise<Settings> {
-  try {
-    return await store.read();
-  } catch (error: unknown) {
-    log.warn({ err: error }, 'settings unreadable; used the defaults');
-    return DEFAULT_SETTINGS;
-  }
-}

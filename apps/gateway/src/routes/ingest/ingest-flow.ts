@@ -36,8 +36,8 @@ import { splitBatch } from './split-batch.js';
 /** Where the gateway reads the user's load thresholds for the system service's `POST /samples`. */
 export type ThresholdsProvider = () => Promise<Settings['thresholds']>;
 
-/** The apps the user never wants muted (`Settings.systemApps`). */
-export type SystemAppsProvider = () => Promise<readonly AppId[]>;
+/** The apps the user never wants muted (`Settings.systemApps`); `undefined` when unreadable. */
+export type SystemAppsProvider = () => Promise<readonly AppId[] | undefined>;
 
 /** What the user keeps out of DeskPulse, now and in the past (SPEC §4.4). */
 export type PrivacyChoices = Pick<IngestSettings, 'trackingPaused' | 'privacy' | 'pauses'>;
@@ -51,8 +51,8 @@ export interface IngestDeps {
 
 /**
  * What ingest reads from `gateway.settings`, once per batch. For the thresholds
- * and system apps the defaults stand in when it cannot be read; the privacy
- * choices have no safe default, so they come back as `undefined`.
+ * the defaults stand in when it cannot be read. The privacy choices and the
+ * system apps have no safe default, so they come back as `undefined`.
  */
 export function settingsDeps(settings: SettingsStore, log: FastifyBaseLogger): IngestDeps {
   let current: Promise<IngestSettings | undefined> | undefined;
@@ -63,7 +63,7 @@ export function settingsDeps(settings: SettingsStore, log: FastifyBaseLogger): I
   return {
     privacy: read,
     thresholds: async () => ((await read()) ?? DEFAULT_SETTINGS).thresholds,
-    systemApps: async () => ((await read()) ?? DEFAULT_SETTINGS).systemApps,
+    systemApps: async () => (await read())?.systemApps,
   };
 }
 
@@ -135,7 +135,8 @@ async function countClosed(
 /**
  * Asks focus to decide each alert and reads its state. When focus is down the
  * alerts are delivered as they are: a missed battery warning costs more than
- * one that is not held back, and no mute decision is sent.
+ * one that is not held back, and no mute decision is sent. None is sent either
+ * while the never-mute list is unreadable: an empty one would mute a protected app.
  */
 async function decide(
   services: ServiceClient,
@@ -155,13 +156,14 @@ async function decide(
   if (route.value === null) {
     return { deliver: routed, queued: 0, degradedBy: true };
   }
-  const mute = await readMute(services, deps);
-  return {
-    deliver: route.value.deliver,
-    queued: route.value.queued,
-    ...(mute === null ? {} : { mute }),
-    degradedBy: mute === null,
-  };
+  const decided = { deliver: route.value.deliver, queued: route.value.queued };
+  const systemApps = await deps.systemApps();
+  if (systemApps === undefined) {
+    // Focus is fine; the failed settings read is already logged.
+    return { ...decided, degradedBy: false };
+  }
+  const mute = await readMute(services, systemApps);
+  return { ...decided, ...(mute === null ? {} : { mute }), degradedBy: mute === null };
 }
 
 /**
@@ -169,7 +171,10 @@ async function decide(
  * a session: they say what to restore. Any read that fails means no decision, so
  * the agent neither mutes nor restores on a guess.
  */
-async function readMute(services: ServiceClient, deps: IngestDeps): Promise<MuteDirective | null> {
+async function readMute(
+  services: ServiceClient,
+  systemApps: readonly AppId[],
+): Promise<MuteDirective | null> {
   // After `/route`, which closes a session that has run out.
   const [state, profiles, known] = await Promise.all([
     orDegraded('focus', () =>
@@ -185,12 +190,7 @@ async function readMute(services: ServiceClient, deps: IngestDeps): Promise<Mute
   if (state.value === null || profiles.value === null || known.value === null) {
     return null;
   }
-  return buildMuteDirective(
-    state.value,
-    profiles.value.items,
-    await deps.systemApps(),
-    known.value.items,
-  );
+  return buildMuteDirective(state.value, profiles.value.items, systemApps, known.value.items);
 }
 
 /**

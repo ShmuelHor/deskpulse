@@ -319,7 +319,7 @@ describe('POST /v1/ingest', () => {
     expect(body).not.toHaveProperty('mute');
   });
 
-  it('uses the saved thresholds and system apps, and the defaults when settings are unreadable', async () => {
+  it('uses the saved thresholds and system apps; unreadable, only thresholds have a default', async () => {
     const { logger, lines } = recordingLogger();
     const saved = {
       ...DEFAULT_SETTINGS,
@@ -337,6 +337,7 @@ describe('POST /v1/ingest', () => {
     expect(await fromSaved.thresholds()).toEqual(THRESHOLDS);
     expect(await fromSaved.systemApps()).toEqual(['org.gnome.Settings']);
     expect(await fromBroken.thresholds()).toEqual(DEFAULT_SETTINGS.thresholds);
+    expect(await fromBroken.systemApps()).toBeUndefined();
     expect(lines).toContainEqual(expect.objectContaining({ msg: 'settings unreadable' }));
   });
 });

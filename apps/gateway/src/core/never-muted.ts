@@ -22,3 +22,8 @@ export function withoutNeverMuted(change: FocusChange, systemApps: readonly AppI
     },
   };
 }
+
+/** A focus change that names no app to mute, for when the user's system list is unknown. */
+export function withoutMutes(change: FocusChange): FocusChange {
+  return { ...change, commands: { ...change.commands, mute: [] } };
+}

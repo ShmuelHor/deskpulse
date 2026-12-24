@@ -69,6 +69,32 @@ describe('focus routes', () => {
     expect(response.json()).toEqual(responseFixtures.focusStop);
   });
 
+  it('names no app to mute on a start while the never-mute list cannot be read', async () => {
+    const unreadable = {
+      ...memorySettings(),
+      readIngestSettings: () => Promise.reject(new Error('db down')),
+    };
+    const { headers } = await start(
+      {
+        'focus POST /start': {
+          state: responseFixtures.focusStart.state,
+          commands: { mute: ['slack', 'telegram'], restore: ['discord'] },
+        },
+      },
+      unreadable,
+    );
+
+    const response = await app().inject({
+      method: 'POST',
+      url: '/v1/focus/start',
+      headers: { ...headers, ...JSON_HEADERS },
+      payload: START_BODY,
+    });
+
+    expect(response.statusCode).toBe(STATUS.OK);
+    expect(response.json().commands).toEqual({ mute: [], restore: ['discord'] });
+  });
+
   it('answers 404 when the focus service has no such profile to start with', async () => {
     const { headers } = await start({ 'focus POST /start': new NotFoundError() });
 

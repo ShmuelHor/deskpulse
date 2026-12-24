@@ -117,6 +117,17 @@ describe('POST /v1/ingest and the privacy settings', () => {
     expect(full.calls).toEqual([]);
   });
 
+  it.each([
+    ['the read is rejected', rejected],
+    ['the row is invalid', invalid],
+  ])('sends no mute decision during focus when %s', async (_case, settings) => {
+    const { response } = await ingest(settings, EMPTY);
+
+    expect(response.statusCode).toBe(STATUS.OK);
+    expect(response.json()).not.toHaveProperty('mute');
+    expect(response.json()).toMatchObject({ degraded: [] });
+  });
+
   it('keeps an excluded app from every service', async () => {
     const { calls } = await ingest(memorySettings(excluding), BATCH);
 
