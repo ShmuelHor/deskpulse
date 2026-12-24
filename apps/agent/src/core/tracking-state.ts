@@ -17,6 +17,16 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
+/** True when there is nothing at the path at all: a dangling link is something. */
+async function isAbsent(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return false;
+  } catch (error: unknown) {
+    return isMissing(error);
+  }
+}
+
 /**
  * The saved pause. A first run is not paused. A file that is there but cannot
  * be read or parsed counts as paused: the agent then asks the gateway with an
@@ -24,19 +34,14 @@ function isMissing(error: unknown): boolean {
  */
 export async function loadTrackingState(path: string): Promise<LoadedTracking> {
   try {
-    // The link itself: a dangling one is not a first run.
-    await lstat(path);
-  } catch (error: unknown) {
-    return isMissing(error)
-      ? { paused: false, source: 'missing' }
-      : { paused: true, source: 'unreadable' };
-  }
-  try {
     await ensurePrivateFile(path);
     const state = TrackingStateFile.parse(JSON.parse(await readFile(path, 'utf8')));
     return { paused: state.paused, source: 'file' };
-  } catch {
-    return { paused: true, source: 'unreadable' };
+  } catch (error: unknown) {
+    // Asked only after the read failed, and nothing is opened on the answer.
+    return isMissing(error) && (await isAbsent(path))
+      ? { paused: false, source: 'missing' }
+      : { paused: true, source: 'unreadable' };
   }
 }
 
