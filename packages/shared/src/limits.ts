@@ -30,6 +30,10 @@ export const LIMITS = {
   pid: 4_194_304,
   minutesPerDay: 1_440,
   focusMinutes: 720,
+  /** From a session's start to its end, extensions included. `until` alone can reach about this. */
+  focusSessionMinutes: 1_440,
+  /** Every alert a session held, also those beyond the `listSize` it keeps. */
+  heldAlertsTotal: 1_000_000,
   secondsPerWeek: 604_800,
   trendDays: 365,
   culpritDays: 90,
