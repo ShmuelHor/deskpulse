@@ -1,7 +1,11 @@
+import { LIMITS } from '@deskpulse/shared/limits';
 import { describe, expect, it } from 'vitest';
 
 import {
+  closingReason,
   endedAt,
+  exceedsCap,
+  extendedEnd,
   type FocusSession,
   isRunning,
   resolveEndsAt,
@@ -27,6 +31,7 @@ describe('toFocusState', () => {
   it('reports a running session', () => {
     expect(toFocusState(session, START_MS + MINUTE_MS)).toEqual({
       active: true,
+      sessionId: session.id,
       profileId: session.profileId,
       startedAt: '2026-11-08T10:00:00.000Z',
       endsAt: '2026-11-08T10:30:00.000Z',
@@ -96,5 +101,26 @@ describe('endedAt', () => {
 
   it('never ends before the session started', () => {
     expect(endedAt(session, START_MS - MINUTE_MS)).toBe(START_MS);
+  });
+});
+
+describe('exceedsCap', () => {
+  const day = LIMITS.focusSessionMinutes * MINUTE_MS;
+
+  it('allows a session of exactly a day and nothing longer', () => {
+    expect(exceedsCap(START_MS, START_MS + day)).toBe(false);
+    expect(exceedsCap(START_MS, START_MS + day + 1)).toBe(true);
+  });
+
+  it('counts an extension from the current end', () => {
+    expect(extendedEnd(session, SESSION_MINUTES)).toBe(END_MS + SESSION_MINUTES * MINUTE_MS);
+  });
+});
+
+describe('closingReason', () => {
+  it('calls a session that ran out completed, whatever closed it', () => {
+    expect(closingReason(session, END_MS - 1, 'stopped')).toBe('stopped');
+    expect(closingReason(session, END_MS - 1, 'replaced')).toBe('replaced');
+    expect(closingReason(session, END_MS, 'replaced')).toBe('completed');
   });
 });

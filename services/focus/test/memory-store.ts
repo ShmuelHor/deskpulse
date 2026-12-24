@@ -2,19 +2,16 @@ import { randomUUID } from 'node:crypto';
 import type { QueuedAlert } from '@deskpulse/shared/alerts';
 import type { KnownApp, Profile } from '@deskpulse/shared/focus';
 
-import type { FocusSession } from '../src/domain/focus-session.js';
+import type { FocusSession, StoredSession } from '../src/domain/focus-session.js';
+import { finishedAt, isFinished } from '../src/domain/summary.js';
 import type { FocusStore, FocusTransaction } from '../src/use-cases/store.js';
-
-interface StoredSession extends FocusSession {
-  readonly endedAtMs: number | null;
-}
 
 interface State {
   profiles: Profile[];
   sessions: StoredSession[];
   knownApps: KnownApp[];
   accepted: [string, number][];
-  queue: QueuedAlert[];
+  held: (QueuedAlert & { sessionId: string })[];
 }
 
 export interface MemoryStore extends FocusStore {
@@ -33,15 +30,39 @@ function bind(state: State): FocusTransaction {
   return {
     // One caller at a time already: every transaction runs on its own draft.
     lock: async (): Promise<void> => undefined,
-    openSession: async () => state.sessions.find((s) => s.endedAtMs === null) ?? null,
+    openSession: async (): Promise<FocusSession | null> => {
+      const open = state.sessions.find((s) => s.endedAtMs === null);
+      // The open session always has its profile: deleting that one is refused.
+      return open === undefined ? null : { ...open, profileId: open.profileId ?? '' };
+    },
     startSession: async (session): Promise<FocusSession> => {
       const stored = { ...session, id: randomUUID(), mutedApps: [...session.mutedApps] };
-      state.sessions.push({ ...stored, endedAtMs: null });
+      state.sessions.push({ ...stored, endedAtMs: null, endReason: null, heldTotal: 0 });
       return stored;
     },
-    endSession: async (id, endedAtMs): Promise<void> => {
-      state.sessions = state.sessions.map((s) => (s.id === id ? { ...s, endedAtMs } : s));
+    endSession: async (id, endedAtMs, endReason): Promise<void> => {
+      state.sessions = state.sessions.map((s) =>
+        s.id === id ? { ...s, endedAtMs, endReason } : s,
+      );
     },
+    setSessionEnd: async (id, endsAtMs): Promise<void> => {
+      state.sessions = state.sessions.map((s) =>
+        s.id === id && s.endedAtMs === null ? { ...s, endsAtMs } : s,
+      );
+    },
+    findSession: async (id) => state.sessions.find((s) => s.id === id) ?? null,
+    lastFinishedSession: async (nowMs) =>
+      state.sessions
+        .filter((s) => isFinished(s, nowMs))
+        .sort((a, b) => finishedAt(b) - finishedAt(a) || b.startedAtMs - a.startedAtMs)[0] ?? null,
+    ranLonger: async ({ fromMs, toMs, nowMs, durationMs }) =>
+      state.sessions.some(
+        (s) =>
+          isFinished(s, nowMs) &&
+          finishedAt(s) >= fromMs &&
+          finishedAt(s) < toMs &&
+          finishedAt(s) - s.startedAtMs > durationMs,
+      ),
     listProfiles: async (limit) => state.profiles.slice(0, limit),
     countProfiles: async () => state.profiles.length,
     getProfile: async (id) => state.profiles.find((p) => p.id === id) ?? null,
@@ -103,18 +124,25 @@ function bind(state: State): FocusTransaction {
     forgetAcceptedBefore: async (beforeMs): Promise<void> => {
       state.accepted = state.accepted.filter(([, atMs]) => atMs >= beforeMs);
     },
-    enqueue: async (alerts, atMs, capacity): Promise<void> => {
+    holdAlerts: async (sessionId, alerts, atMs, capacity): Promise<void> => {
       const queuedAt = new Date(atMs).toISOString();
-      state.queue = [...state.queue, ...alerts.map((alert) => ({ alert, queuedAt }))].slice(
-        -capacity,
+      const others = state.held.filter((h) => h.sessionId !== sessionId);
+      const own = [
+        ...state.held.filter((h) => h.sessionId === sessionId),
+        ...alerts.map((alert) => ({ sessionId, alert, queuedAt })),
+      ].slice(-capacity);
+      state.held = [...others, ...own];
+      state.sessions = state.sessions.map((s) =>
+        s.id === sessionId && s.heldTotal !== null
+          ? { ...s, heldTotal: s.heldTotal + alerts.length }
+          : s,
       );
     },
-    listQueue: async (limit) => state.queue.slice(0, limit),
-    drainQueue: async (): Promise<QueuedAlert[]> => {
-      const drained = state.queue;
-      state.queue = [];
-      return drained;
-    },
+    listHeld: async (sessionId, limit) =>
+      state.held
+        .filter((h) => h.sessionId === sessionId)
+        .slice(-limit)
+        .map(({ alert, queuedAt }) => ({ alert, queuedAt })),
   };
 }
 
@@ -125,7 +153,7 @@ export function createMemoryStore(initial: Partial<State> = {}): MemoryStore {
     sessions: [],
     knownApps: [],
     accepted: [],
-    queue: [],
+    held: [],
     ...initial,
   };
   return {

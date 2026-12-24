@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { RouteResult } from '../../src/contracts.js';
 import { startFocus } from '../../src/use-cases/focus-sessions.js';
-import { listQueue, QUEUE_CAPACITY, routeIncoming } from '../../src/use-cases/route-alerts.js';
+import { listQueue } from '../../src/use-cases/focus-summaries.js';
+import { HELD_CAPACITY, routeIncoming } from '../../src/use-cases/route-alerts.js';
 import { createMemoryStore } from '../memory-store.js';
 
 const MINUTE_MS = 60_000;
@@ -43,7 +44,6 @@ describe('routeIncoming', () => {
       deliver: [empty, thermal, pressure],
       queued: 0,
       rateLimited: 0,
-      summary: null,
     });
   });
 
@@ -53,7 +53,7 @@ describe('routeIncoming', () => {
 
     const result = await routeIncoming(store, { alerts: [empty, thermal, pressure] }, later(1));
 
-    expect(result).toEqual({ deliver: [empty], queued: 2, rateLimited: 0, summary: null });
+    expect(result).toEqual({ deliver: [empty], queued: 2, rateLimited: 0 });
     expect(await listQueue(store)).toEqual([
       { alert: thermal, queuedAt: later(1).toISOString() },
       { alert: pressure, queuedAt: later(1).toISOString() },
@@ -84,7 +84,7 @@ describe('routeIncoming', () => {
     expect(store.state().accepted).toEqual([]);
   });
 
-  it('closes a session that ran out and returns its summary with the held alerts', async () => {
+  it('closes a session that ran out, keeping what it held', async () => {
     const store = createMemoryStore({ profiles: [profile] });
     await startFocus(store, { minutes: FOCUS_MINUTES }, NOW, 'UTC');
     await routeIncoming(store, { alerts: [thermal] }, later(1));
@@ -96,26 +96,26 @@ describe('routeIncoming', () => {
     );
 
     expect(result.deliver).toEqual([pressure]);
-    expect(result.summary).toEqual({
-      profileId: profile.id,
-      startedAt: NOW.toISOString(),
-      endedAt: later(FOCUS_MINUTES).toISOString(),
-      alerts: [{ alert: thermal, queuedAt: later(1).toISOString() }],
+    expect(store.state().sessions[0]).toMatchObject({
+      endedAtMs: later(FOCUS_MINUTES).getTime(),
+      endReason: 'completed',
     });
-    expect(store.state().queue).toEqual([]);
+    expect(store.state().held.map((held) => held.alert)).toEqual([thermal]);
+    expect(await listQueue(store)).toEqual([]);
   });
 
-  it('keeps only the newest alerts once the queue is full', async () => {
+  it('keeps only the newest alerts once the session is full', async () => {
     const store = createMemoryStore({ profiles: [profile] });
     await startFocus(store, { minutes: FOCUS_MINUTES }, NOW, 'UTC');
-    const alerts = Array.from({ length: QUEUE_CAPACITY }, (_, i) => alert(`k${i}`));
+    const alerts = Array.from({ length: HELD_CAPACITY }, (_, i) => alert(`k${i}`));
     await routeIncoming(store, { alerts }, later(1));
 
     await routeIncoming(store, { alerts: [alert('newest')] }, later(2));
 
     const queue = await listQueue(store);
-    expect(queue).toHaveLength(QUEUE_CAPACITY);
+    expect(queue).toHaveLength(HELD_CAPACITY);
     expect(queue.at(0)?.alert.alertKey).toBe('k1');
     expect(queue.at(-1)?.alert.alertKey).toBe('newest');
+    expect(store.state().sessions[0]?.heldTotal).toBe(HELD_CAPACITY + 1);
   });
 });

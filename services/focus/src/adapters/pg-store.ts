@@ -13,7 +13,11 @@ function bind(db: Kysely<FocusDatabase>): FocusTransaction {
     lock: () => sessions.lock(db),
     openSession: () => sessions.openSession(db),
     startSession: (session) => sessions.startSession(db, session),
-    endSession: (id, endedAtMs) => sessions.endSession(db, id, endedAtMs),
+    endSession: (id, endedAtMs, reason) => sessions.endSession(db, id, endedAtMs, reason),
+    setSessionEnd: (id, endsAtMs) => sessions.setSessionEnd(db, id, endsAtMs),
+    findSession: (id) => sessions.findSession(db, id),
+    lastFinishedSession: (nowMs) => sessions.lastFinishedSession(db, nowMs),
+    ranLonger: (query) => sessions.ranLonger(db, query),
     listProfiles: (limit) => profiles.listProfiles(db, limit),
     countProfiles: () => profiles.countProfiles(db),
     getProfile: (id) => profiles.getProfile(db, id),
@@ -26,9 +30,9 @@ function bind(db: Kysely<FocusDatabase>): FocusTransaction {
     lastAccepted: (keys) => alerts.lastAccepted(db, keys),
     recordAccepted: (keys, atMs) => alerts.recordAccepted(db, keys, atMs),
     forgetAcceptedBefore: (beforeMs) => alerts.forgetAcceptedBefore(db, beforeMs),
-    enqueue: (items, atMs, capacity) => alerts.enqueue(db, items, atMs, capacity),
-    listQueue: (limit) => alerts.listQueue(db, limit),
-    drainQueue: () => alerts.drainQueue(db),
+    holdAlerts: (sessionId, items, atMs, capacity) =>
+      alerts.holdAlerts(db, sessionId, items, atMs, capacity),
+    listHeld: (sessionId, limit) => alerts.listHeld(db, sessionId, limit),
   };
 }
 

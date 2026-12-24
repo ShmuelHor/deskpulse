@@ -1,7 +1,7 @@
 import type { Alert, QueuedAlert } from '@deskpulse/shared/alerts';
-import type { KnownApp, Profile, ProfileInput } from '@deskpulse/shared/focus';
+import type { FocusEndReason, KnownApp, Profile, ProfileInput } from '@deskpulse/shared/focus';
 
-import type { FocusSession } from '../domain/focus-session.js';
+import type { FocusSession, StoredSession } from '../domain/focus-session.js';
 
 /** A session about to be stored. */
 export interface NewFocusSession {
@@ -9,6 +9,14 @@ export interface NewFocusSession {
   readonly startedAtMs: number;
   readonly endsAtMs: number;
   readonly mutedApps: readonly string[];
+}
+
+/** The sessions `ranLonger` looks at: those ending from `fromMs` up to, not including, `toMs`. */
+export interface LongerQuery {
+  readonly fromMs: number;
+  readonly toMs: number;
+  readonly nowMs: number;
+  readonly durationMs: number;
 }
 
 /**
@@ -22,7 +30,15 @@ export interface FocusTransaction {
   /** The session nothing has closed yet, which may be past its end time. */
   readonly openSession: () => Promise<FocusSession | null>;
   readonly startSession: (session: NewFocusSession) => Promise<FocusSession>;
-  readonly endSession: (id: string, endedAtMs: number) => Promise<void>;
+  readonly endSession: (id: string, endedAtMs: number, reason: FocusEndReason) => Promise<void>;
+  /** Moves an open session's end; a closed one is left as it is. */
+  readonly setSessionEnd: (id: string, endsAtMs: number) => Promise<void>;
+  /** Any session, open or closed. `null` when there is none. */
+  readonly findSession: (id: string) => Promise<StoredSession | null>;
+  /** The session that finished last: closed, or past its end at `nowMs`. */
+  readonly lastFinishedSession: (nowMs: number) => Promise<StoredSession | null>;
+  /** Whether a session that finished at `nowMs` and ended inside the window ran over `durationMs`. */
+  readonly ranLonger: (query: LongerQuery) => Promise<boolean>;
 
   readonly listProfiles: (limit: number) => Promise<Profile[]>;
   readonly countProfiles: () => Promise<number>;
@@ -46,12 +62,15 @@ export interface FocusTransaction {
   /** Forgets keys let through before `beforeMs`; their windows are over. */
   readonly forgetAcceptedBefore: (beforeMs: number) => Promise<void>;
 
-  /** Queues alerts, then drops the oldest beyond `capacity`. */
-  readonly enqueue: (alerts: readonly Alert[], atMs: number, capacity: number) => Promise<void>;
-  /** The queued alerts, oldest first. */
-  readonly listQueue: (limit: number) => Promise<QueuedAlert[]>;
-  /** Removes every queued alert and returns them, oldest first. */
-  readonly drainQueue: () => Promise<QueuedAlert[]>;
+  /** Holds alerts for a session, counts them, then drops the listed ones beyond `capacity`. */
+  readonly holdAlerts: (
+    sessionId: string,
+    alerts: readonly Alert[],
+    atMs: number,
+    capacity: number,
+  ) => Promise<void>;
+  /** The newest `limit` alerts the session holds, oldest first. */
+  readonly listHeld: (sessionId: string, limit: number) => Promise<QueuedAlert[]>;
 }
 
 export interface FocusStore {
