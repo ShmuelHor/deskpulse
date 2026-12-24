@@ -5,7 +5,7 @@ import { conditionPoints } from '../../src/domain/conditions.js';
 
 const TS = '2026-11-08T09:00:00.000Z';
 const TS_MS = Date.parse(TS);
-const thresholds = { memory: 10, cpu: 40, io: 30 };
+const thresholds = { memory: 10, cpu: 40, io: 30, temperature: 95 };
 const SCARCE_PCT = 4.9;
 const LIMIT_PCT = 5;
 const HOT_C = 96;

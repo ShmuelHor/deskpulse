@@ -15,6 +15,7 @@ import { rankCulprits } from '../domain/culprits.js';
 import { type FreshSamples, freshSamples } from '../domain/fresh-samples.js';
 import type { IncidentChange } from '../domain/incident.js';
 import { LEAK_WINDOW_MS, type LeakCandidate, trackLeaks } from '../domain/memory-leak.js';
+import { type ConditionThresholds, conditionThresholds } from '../domain/sensitivity.js';
 import { processKey, type SystemStore, type SystemTransaction } from './store.js';
 
 /** Applies the pressure and thermal samples to every condition track. */
@@ -22,7 +23,7 @@ async function trackConditions(
   tx: SystemTransaction,
   tracks: Map<ConditionType, ConditionTrack>,
   fresh: FreshSamples,
-  thresholds: SampleBatch['thresholds'],
+  thresholds: ConditionThresholds,
 ): Promise<IncidentChange[]> {
   const open = await tx.openIncidents();
   const points = conditionPoints(fresh.pressure, fresh.thermal, thresholds);
@@ -96,11 +97,13 @@ export function recordSamples(store: SystemStore, batch: SampleBatch): Promise<S
     await tx.insertProcesses(fresh.processes);
 
     const changes: IncidentChange[] = [];
+    // A new level applies from this batch: an open incident goes on or ends by it.
+    const thresholds = conditionThresholds(batch.thresholds, batch.alertSensitivity);
     const lastPointMs = Math.max(
       fresh.recordedUntil.pressure ?? 0,
       fresh.recordedUntil.thermal ?? 0,
     );
-    for (const change of await trackConditions(tx, tracks, fresh, batch.thresholds)) {
+    for (const change of await trackConditions(tx, tracks, fresh, thresholds)) {
       changes.push(await withCulprits(tx, change, lastPointMs));
     }
     changes.push(...(await trackMemoryLeaks(tx, fresh.processes.at(-1))));

@@ -25,7 +25,7 @@ export type SystemSample = z.infer<typeof SystemSample>;
  */
 export const SampleBatch = z.strictObject({
   thresholds: Settings.shape.thresholds,
-  /** Accepted ahead of its use, so that a gateway which sends it is never rejected. */
+  /** Once the user chose levels they decide, and `thresholds` are not used. */
   alertSensitivity: AlertSensitivity.optional(),
   samples: z.array(SystemSample).min(1).max(LIMITS.ingestSamples),
 });
