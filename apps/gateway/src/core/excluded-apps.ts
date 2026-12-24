@@ -12,20 +12,16 @@ import type { Sample } from '@deskpulse/shared/ingest';
 
 /** The kernel cuts `comm` to this many characters. */
 const COMM_MAX_LENGTH = 15;
-/** `org.gnome.Nautilus` has at least a domain, a vendor and a name. */
-const REVERSE_DNS_MIN_PARTS = 3;
-const REVERSE_DNS_DOMAINS: ReadonlySet<string> = new Set([
+/** Trailing parts that say what kind of thing it is, not which app: they never match alone. */
+const GENERIC_PARTS: ReadonlySet<string> = new Set([
   'app',
-  'com',
-  'de',
-  'dev',
-  'io',
-  'me',
-  'net',
-  'org',
+  'bin',
+  'browser',
+  'client',
+  'default',
+  'desktop',
+  'linux',
 ]);
-/** Last parts that name no app: in `org.telegram.desktop` the app is `telegram`. */
-const GENERIC_NAMES: ReadonlySet<string> = new Set(['app', 'client', 'desktop']);
 /** What stands in for an excluded app's window sample. It is stored nowhere. */
 const HIDDEN_APP: AppId = 'excluded';
 const HIDDEN_PID = 1;
@@ -38,24 +34,45 @@ function normalize(name: string): string {
     .replace(/^-|-$/g, '');
 }
 
-/** The forms one name is known by: itself, a snap's `name_name` and a reverse-DNS ID's app name. */
-function aliases(name: string): string[] {
+function withoutGenericTail(parts: readonly string[]): readonly string[] {
+  let end = parts.length;
+  while (end > 1 && GENERIC_PARTS.has(parts[end - 1] ?? '')) {
+    end -= 1;
+  }
+  return parts.slice(0, end);
+}
+
+/**
+ * The ways one whole name is written: as it is, without a snap's doubled `name_name`, and
+ * without generic trailing parts (`org.telegram.desktop`).
+ */
+function wholeForms(name: string): string[] {
   const full = normalize(name);
+  if (full === '') {
+    return [];
+  }
   const parts = full.split('-');
   const half = parts.slice(0, parts.length / 2).join('-');
-  const forms = [full];
-  if (full === `${half}-${half}`) {
-    forms.push(half);
-  }
-  if (parts.length >= REVERSE_DNS_MIN_PARTS && REVERSE_DNS_DOMAINS.has(parts[0] ?? '')) {
-    const generic = GENERIC_NAMES.has(parts.at(-1) ?? '');
-    forms.push(generic ? (parts[1] ?? '') : parts.slice(2).join('-'));
-    const segment = name.includes('.') ? normalize(name.split('.').at(-1) ?? '') : '';
-    if (!GENERIC_NAMES.has(segment)) {
-      forms.push(segment);
-    }
-  }
-  return forms.filter((form) => form !== '');
+  const whole = full === `${half}-${half}` ? [full, half] : [full];
+  return whole.flatMap((form) => [form, withoutGenericTail(form.split('-')).join('-')]);
+}
+
+/**
+ * The app names a longer ID ends with, read from its own parts: `us-zoom-zoom` ends with
+ * `zoom`, and `com-github-someone-teams-for-linux` with `teams-for-linux`. A publisher's part
+ * is never taken alone, and neither is a generic one.
+ */
+function namesWithin(form: string): string[] {
+  const parts = form.split('-');
+  const core = withoutGenericTail(parts);
+  const last = core.at(-1) ?? '';
+  const single = parts.length > 1 && !GENERIC_PARTS.has(last) ? [last] : [];
+  const longer = parts
+    .map((_part, start) => parts.slice(start))
+    .slice(1, -1)
+    .filter((tail) => tail.some((part) => !GENERIC_PARTS.has(part)))
+    .map((tail) => tail.join('-'));
+  return [...single, ...longer];
 }
 
 export interface Exclusions {
@@ -63,16 +80,29 @@ export interface Exclusions {
   readonly matches: (name: string) => boolean;
 }
 
-/** The matcher for the user's excluded apps. */
+/**
+ * The matcher for the user's excluded apps. Two names are one app when they are written the
+ * same, or when one is what the other ends with. Two long IDs that only end alike stay apart.
+ */
 export function createExclusions(excluded: readonly AppId[]): Exclusions {
-  const forms = new Set(excluded.flatMap(aliases));
+  const whole = new Set(excluded.flatMap(wholeForms));
+  const within = new Set([...whole].flatMap(namesWithin));
+  const known = [...whole, ...within];
   return {
     matches: (name): boolean => {
-      if (aliases(name).some((form) => forms.has(form))) {
+      const seen = wholeForms(name);
+      if (
+        seen.some(
+          (form) =>
+            whole.has(form) ||
+            within.has(form) ||
+            namesWithin(form).some((part) => whole.has(part)),
+        )
+      ) {
         return true;
       }
       const cut = name.length >= COMM_MAX_LENGTH ? normalize(name) : '';
-      return cut !== '' && [...forms].some((form) => form.startsWith(cut));
+      return cut !== '' && known.some((form) => form.startsWith(cut));
     },
   };
 }

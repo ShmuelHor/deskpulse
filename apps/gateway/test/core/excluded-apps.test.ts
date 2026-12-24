@@ -31,6 +31,29 @@ describe('createExclusions', () => {
     ['org.telegram.desktop', 'Telegram'],
     ['code', 'code-code'],
     ['gnome-system-monitor', 'gnome-system-mo'],
+    // Stored as the known-app (notification) ID, seen as a window class or `comm`.
+    ['us-zoom-zoom', 'zoom'],
+    ['md-obsidian-obsidian', 'obsidian'],
+    ['google-chrome', 'chrome'],
+    ['google-chrome', 'Google-chrome'],
+    ['com-github-ismaelmartinez-teams-for-linux', 'teams-for-linux'],
+    ['teams-for-linux-teams-for-linux', 'teams-for-linux'],
+    ['telegram-desktop-telegram-desktop', 'org.telegram.desktop'],
+    ['telegram-desktop-telegram-desktop', 'telegram-desktop'],
+    ['telegram-desktop-telegram-desktop', 'Telegram'],
+    ['telegram-desktop-telegram-desktop', 'telegram-deskto'],
+    ['firefox-firefox', 'org.mozilla.firefox'],
+    ['org-mozilla-firefox', 'firefox'],
+    ['com-discordapp-discord', 'discord'],
+    ['com-spotify-client', 'spotify'],
+    ['com-slack-slack', 'Slack'],
+    ['code-code', 'Code'],
+    ['com-visualstudio-code', 'code'],
+    ['org-videolan-vlc', 'vlc'],
+    ['com-valvesoftware-steam', 'steam'],
+    ['brave-browser', 'brave'],
+    ['signal-desktop', 'Signal'],
+    ['org-gnome-nautilus', 'nautilus'],
   ])('excludes %s when it is seen as %s', (excluded, seen) => {
     expect(createExclusions([excluded]).matches(seen)).toBe(true);
   });
@@ -40,6 +63,18 @@ describe('createExclusions', () => {
     ['code', 'codeblocks'],
     ['org.telegram.desktop', 'desktop'],
     ['org.telegram.desktop', 'org.other.desktop'],
+    ['io-github-alice-app', 'io.github.bob.app'],
+    ['io-github-alice-app', 'io.github.bob.Desktop'],
+    ['io-github-alice-app', 'app'],
+    ['io-github-alice-app', 'github'],
+    ['com-spotify-client', 'client'],
+    ['io-github-alice-foo', 'io.github.bob.foo'],
+    ['us-zoom-zoom', 'com.example.zoom'],
+    ['google-chrome', 'google'],
+    ['google-chrome', 'google-earth'],
+    ['chrome-abcdef-default', 'google-chrome'],
+    ['chrome-abcdef-default', 'chrome'],
+    ['brave-browser', 'browser'],
   ])('keeps others: excluding %s does not exclude %s', (excluded, seen) => {
     expect(createExclusions([excluded]).matches(seen)).toBe(false);
   });
