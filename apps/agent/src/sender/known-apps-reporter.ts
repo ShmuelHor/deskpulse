@@ -25,6 +25,8 @@ export interface KnownAppsReporterOptions {
  */
 export interface KnownAppsReporter {
   report(apps: readonly KnownApp[]): void;
+  /** Sends the latest catalog again: the gateway drops one that arrives while paused. */
+  repeat(): void;
   pause(): void;
   resume(): void;
   /** Final. Waits for a request in flight. */
@@ -43,6 +45,7 @@ function isTransient(status: number): boolean {
 export function createKnownAppsReporter(options: KnownAppsReporterOptions): KnownAppsReporter {
   const { client, logger } = options;
   let pending: KnownAppsReport | undefined;
+  let latest: KnownAppsReport | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> = Promise.resolve();
   let sending = false;
@@ -119,7 +122,13 @@ export function createKnownAppsReporter(options: KnownAppsReporterOptions): Know
       if (apps.length > LIMITS.listSize) {
         logger.warn({ apps: apps.length, kept: LIMITS.listSize }, 'known apps cut to the limit');
       }
-      pending = KnownAppsReport.parse({ items: apps.slice(0, LIMITS.listSize) });
+      latest = KnownAppsReport.parse({ items: apps.slice(0, LIMITS.listSize) });
+      pending = latest;
+      failures = 0;
+      sendNow();
+    },
+    repeat(): void {
+      pending = latest;
       failures = 0;
       sendNow();
     },

@@ -7,6 +7,8 @@ import { type ColumnType, sql } from 'kysely';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
+import type { Pause } from './pauses.js';
+
 /** SPEC §4.1 load thresholds: `some avg10` percent that opens a memory, cpu or io incident. */
 const DEFAULT_THRESHOLDS = { memory: 10, cpu: 40, io: 30 };
 
@@ -25,10 +27,30 @@ export const DEFAULT_SETTINGS: Settings = {
   quietHours: { enabled: false },
 };
 
+/** The settings ingest and the known-apps report depend on. */
+const IngestChoices = z.object(
+  Settings.pick({ trackingPaused: true, privacy: true, thresholds: true, systemApps: true }).shape,
+);
+/** The migration keeps no more than this many, merging the oldest. */
+const MAX_PAUSES = 1_000;
+const PauseRows = z
+  .array(z.object({ paused_at: z.date(), resumed_at: z.date().nullable() }))
+  .max(MAX_PAUSES);
+export type IngestSettings = z.infer<typeof IngestChoices> & {
+  /** Every recorded pause, the open one included. */
+  readonly pauses: readonly Pause[];
+};
+
 /** `gateway.settings`, the only data the gateway owns (SPEC §5 gateway). */
 export interface SettingsStore {
   /** The stored settings, or the defaults when none were saved yet. */
   read(): Promise<Settings>;
+  /**
+   * Only what ingest depends on, so an invalid value elsewhere in the row (a page layout, say)
+   * does not stop the agent's batches. The defaults when none were saved yet. Rejects too when
+   * the recorded pauses cannot be read.
+   */
+  readIngestSettings(): Promise<IngestSettings>;
   /** Replaces all settings and returns what is now stored. */
   write(settings: Settings): Promise<Settings>;
   /**
@@ -47,6 +69,8 @@ type Json = ColumnType<unknown, string, string>;
 
 interface GatewayTables {
   settings: { id: boolean; value: Json };
+  /** Written by a trigger on `settings` alone. */
+  tracking_pauses: { paused_at: Date; resumed_at: Date | null };
 }
 
 /**
@@ -64,12 +88,10 @@ const StoredSettings = Settings.extend({
  */
 export function createSettingsStore(pool: Pool): SettingsStore {
   const db = createQueryBuilder<GatewayTables>(pool);
+  const readRow = (): Promise<{ value: unknown } | undefined> =>
+    db.selectFrom('settings').select('value').where('id', '=', true).executeTakeFirst();
   const readStored = async (): Promise<z.infer<typeof StoredSettings> | undefined> => {
-    const row = await db
-      .selectFrom('settings')
-      .select('value')
-      .where('id', '=', true)
-      .executeTakeFirst();
+    const row = await readRow();
     return row === undefined ? undefined : StoredSettings.parse(row.value);
   };
   const read = async (): Promise<Settings> => {
@@ -82,6 +104,19 @@ export function createSettingsStore(pool: Pool): SettingsStore {
   };
   return {
     read,
+    async readIngestSettings(): Promise<IngestSettings> {
+      const row = await readRow();
+      const choices = IngestChoices.parse(row === undefined ? DEFAULT_SETTINGS : row.value);
+      // After the settings, so a pause saved in between is already covered.
+      const rows = PauseRows.parse(
+        await db.selectFrom('tracking_pauses').select(['paused_at', 'resumed_at']).execute(),
+      );
+      const pauses = rows.map(({ paused_at, resumed_at }) => ({
+        fromMs: paused_at.getTime(),
+        toMs: resumed_at?.getTime() ?? null,
+      }));
+      return { ...choices, pauses };
+    },
     async write(settings): Promise<Settings> {
       const value = JSON.stringify(Settings.parse(settings));
       // The saved layouts are carried over from the existing row, in the same statement.
@@ -125,9 +160,25 @@ export function createSettingsStore(pool: Pool): SettingsStore {
 }
 
 /**
+ * What ingest depends on, or `undefined` when it cannot be read; the failure is
+ * logged. A default would be wrong for the tracking pause and the excluded apps:
+ * "unreadable" must never look like "not paused" (SPEC §4.4).
+ */
+export async function readIngestSettingsIfReadable(
+  store: SettingsStore,
+  log: FastifyBaseLogger,
+): Promise<IngestSettings | undefined> {
+  try {
+    return await store.readIngestSettings();
+  } catch (error: unknown) {
+    log.warn({ err: error }, 'settings unreadable');
+    return undefined;
+  }
+}
+
+/**
  * The settings, or the defaults when they cannot be read. For callers that
- * must not fail because of a settings problem (a batch is still stored, a
- * focus still starts); the failure is logged.
+ * must not fail because of a settings problem, such as a focus start.
  */
 export async function readSettingsOrDefaults(
   store: SettingsStore,

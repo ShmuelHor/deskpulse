@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { createLogger } from '../../apps/agent/src/core/logger.js';
 import { createService } from '../../packages/service-kit/src/create-service.js';
 import { defineRoute } from '../../packages/service-kit/src/route.js';
+import { agentHeaders, STATUS } from './lib/gateway.js';
+import { privacyGateway } from './lib/privacy-gateway.js';
 
 const TOKEN_BYTES = 32;
 
@@ -128,5 +130,43 @@ describe('ST11 log redaction', () => {
     expect(output).not.toContain(token);
     expect(output).not.toContain(title);
     expect(output).toContain('firefox');
+  });
+});
+
+describe('ST11 discarded samples', () => {
+  const HIDDEN = 'st11-hidden-app';
+  const batch = {
+    agentVersion: '0.0.0',
+    samples: [
+      {
+        kind: 'window',
+        ts: '2026-11-10T08:00:00.000Z',
+        wmClass: HIDDEN,
+        pid: 1,
+        locked: false,
+      },
+    ],
+  };
+
+  it.each([
+    ['while tracking is paused', { trackingPaused: true }],
+    ['of an excluded app', { privacy: { excludedApps: [HIDDEN] } }],
+  ])('leaves nothing about a sample discarded %s in the gateway logs', async (_case, saved) => {
+    const { app, logged } = await privacyGateway(saved);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/ingest',
+        headers: agentHeaders,
+        payload: batch,
+      });
+      expect(response.statusCode).toBe(STATUS.OK);
+    } finally {
+      await app.close();
+    }
+
+    // The request was logged, so the absence below means something.
+    expect(logged()).toContain('/v1/ingest');
+    expect(logged()).not.toContain(HIDDEN);
   });
 });

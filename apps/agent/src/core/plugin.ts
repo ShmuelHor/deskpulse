@@ -34,6 +34,8 @@ export interface Collector {
   readonly intervalMs?: number;
   collect?(context: CollectorContext): Promise<readonly Sample[]>;
   start?(context: CollectorContext): Promise<void>;
+  /** Forgets readings kept between runs, so nothing from a tracking pause is measured. */
+  reset?(): void;
   stop?(): Promise<void>;
 }
 
@@ -69,6 +71,7 @@ const CollectorShape = z
     intervalMs: z.int().positive().optional(),
     collect: optionalFn,
     start: optionalFn,
+    reset: optionalFn,
     stop: optionalFn,
   })
   .refine(

@@ -101,6 +101,7 @@ describe('sendAttempt', () => {
       client,
       agentVersion: AGENT_VERSION,
       logger,
+      tracking: { paused: false },
       replyHandlers: [recorder],
       ...overrides,
     };

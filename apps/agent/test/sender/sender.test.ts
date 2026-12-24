@@ -80,6 +80,7 @@ describe('createSender', () => {
       client,
       agentVersion: AGENT_VERSION,
       logger: recorded.logger,
+      tracking: { paused: false },
       replyHandlers: [],
     });
   }
@@ -137,6 +138,7 @@ describe('createSender', () => {
       client: { post: async () => ({ status: STATUS_OK, retryAfter: null, body: OK_REPLY }) },
       agentVersion: AGENT_VERSION,
       logger: recorded.logger,
+      tracking: { paused: false },
       replyHandlers: [],
       newCycleId: () => 'req-7f3a',
       now: () => ticks[clock++] ?? CYCLE_MS,
@@ -171,6 +173,7 @@ describe('createSender', () => {
       },
       agentVersion: AGENT_VERSION,
       logger: recordingLogger().logger,
+      tracking: { paused: false },
       replyHandlers: [],
       newCycleId: () => 'req-7f3a',
     });
@@ -286,6 +289,7 @@ describe('createSender', () => {
       client: { post: () => Promise.reject(new IngestRequestError('UNREACHABLE')) },
       agentVersion: AGENT_VERSION,
       logger: failing,
+      tracking: { paused: false },
       replyHandlers: [],
     });
     sender.start();
@@ -315,6 +319,7 @@ describe('createSender', () => {
         client: { post: () => Promise.reject(new Error('unused')) },
         agentVersion: 'not a version',
         logger: recordingLogger().logger,
+        tracking: { paused: false },
         replyHandlers: [] satisfies ReplyHandler[],
       }),
     ).toThrow();
