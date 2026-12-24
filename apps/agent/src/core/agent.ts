@@ -79,6 +79,7 @@ export async function createAgent(deps: AgentDeps): Promise<Agent> {
       for (const collector of deps.collectors.values()) {
         collector.reset?.();
       }
+      knownApps.repeat();
       if (!tracker.presence.locked) {
         scheduler.resume();
         knownApps.resume();

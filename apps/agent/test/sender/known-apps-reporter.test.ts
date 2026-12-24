@@ -49,6 +49,17 @@ describe('createKnownAppsReporter', () => {
     expect(post).toHaveBeenCalledExactlyOnceWith({ items: [TELEGRAM] });
   });
 
+  it('sends the latest catalog again when asked, even after it was accepted', async () => {
+    const { post, reporter } = setup();
+    reporter.report([TELEGRAM]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    reporter.repeat();
+    await reporter.stop();
+
+    expect(post.mock.calls).toEqual([[{ items: [TELEGRAM] }], [{ items: [TELEGRAM] }]]);
+  });
+
   it('retries with a backoff while the gateway is unreachable, then stops once it answers', async () => {
     const { post, reporter } = setup([
       new IngestRequestError('UNREACHABLE'),

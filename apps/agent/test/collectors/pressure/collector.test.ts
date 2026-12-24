@@ -17,6 +17,7 @@ import { ProcTree } from './proc-tree.js';
 const START = new Date('2026-11-09T08:00:00.000Z');
 const BUSY = { cpu: 55.5 };
 const UPTIME_SEC = 1_000;
+const LATER_SEC = 5;
 const TEN_SECONDS = 10 * CLOCK_TICKS_PER_SECOND;
 const LOADED_TICKS = 4;
 const PLENTY_OF_MEMORY = { availablePct: 50 };
@@ -59,6 +60,15 @@ async function collect(collector: Collector, ctx: CollectorContext): Promise<rea
     throw new Error('the pressure collector polls');
   }
   return collector.collect(ctx);
+}
+
+/** The first tick only takes the CPU and IO baseline; the process list starts with the next. */
+async function afterBaseline(
+  collector: Collector,
+  ctx: CollectorContext,
+): Promise<readonly Sample[]> {
+  await collect(collector, ctx);
+  return collect(collector, ctx);
 }
 
 function kinds(samples: readonly Sample[]): string[] {
@@ -113,7 +123,7 @@ describe('pressure collector', () => {
     });
   });
 
-  it('takes the first process snapshot right away, then one every 5 minutes on a calm machine', async () => {
+  it('takes a baseline first, then a snapshot on the next tick and every 5 minutes after it', async () => {
     // Arrange
     const ctx = context();
     const ticks: string[][] = [];
@@ -122,17 +132,24 @@ describe('pressure collector', () => {
     ticks.push(kinds(await collect(collector, ctx)));
     time.advance(PRESSURE_INTERVAL_MS);
     ticks.push(kinds(await collect(collector, ctx)));
+    time.advance(PRESSURE_INTERVAL_MS);
+    ticks.push(kinds(await collect(collector, ctx)));
     time.advance(SNAPSHOT_EVERY_MS - PRESSURE_INTERVAL_MS);
     ticks.push(kinds(await collect(collector, ctx)));
 
     // Assert
-    expect(ticks).toEqual([['pressure', 'processes'], ['pressure'], ['pressure', 'processes']]);
+    expect(ticks).toEqual([
+      ['pressure'],
+      ['pressure', 'processes'],
+      ['pressure'],
+      ['pressure', 'processes'],
+    ]);
   });
 
   it('takes a process snapshot every 15 seconds under load', async () => {
     // Arrange
     const ctx = context();
-    await collect(collector, ctx);
+    await afterBaseline(collector, ctx);
     await tree.setPressure(BUSY);
     const ticks: string[][] = [];
 
@@ -176,6 +193,30 @@ describe('pressure collector', () => {
     });
   });
 
+  it('measures nothing from a tracking pause: the first scan after it is a baseline', async () => {
+    // Arrange: idle before the pause.
+    const ctx = context();
+    const cargo = { pid: 42, comm: 'cargo', rssPages: 1, rssKb: 4 };
+    await tree.setProcess({ ...cargo, cpuTicks: 0 });
+    await afterBaseline(collector, ctx);
+
+    // Act: busy all through the pause, idle again after it.
+    await tree.setUptime(UPTIME_SEC + UPTIME_SEC);
+    await tree.setProcess({ ...cargo, cpuTicks: UPTIME_SEC * CLOCK_TICKS_PER_SECOND });
+    time.advance(SNAPSHOT_EVERY_MS);
+    collector.reset?.();
+    const first = await collect(collector, ctx);
+    await tree.setUptime(UPTIME_SEC + UPTIME_SEC + LATER_SEC);
+    time.advance(PRESSURE_INTERVAL_MS);
+    const second = await collect(collector, ctx);
+
+    // Assert
+    expect(kinds(first)).toEqual(['pressure']);
+    expect(second[1]).toMatchObject({
+      processes: expect.arrayContaining([expect.objectContaining({ comm: 'cargo', cpuPct: 0 })]),
+    });
+  });
+
   it('snapshots processes when memory runs out while swapping, even without PSI', async () => {
     // Arrange
     const ctx = context();
@@ -207,7 +248,7 @@ describe('pressure collector', () => {
     await tree.removeFile({ pid: 7, file: 'status' });
 
     // Act
-    const samples = await collect(collector, context());
+    const samples = await afterBaseline(collector, context());
 
     // Assert
     expect(samples[1]).toMatchObject({ processes: [{ pid: 1, comm: 'systemd' }] });
@@ -220,7 +261,7 @@ describe('pressure collector', () => {
     await tree.copyStat({ from: 9, to: 8 });
 
     // Act
-    const samples = await collect(collector, context());
+    const samples = await afterBaseline(collector, context());
 
     // Assert
     expect(samples[1]).toMatchObject({
@@ -234,10 +275,15 @@ describe('pressure collector', () => {
   it('never reads the IO counters of a kernel thread', async () => {
     // Arrange
     await tree.setProcess({ pid: 2, comm: 'kworker/0:1', kernelThread: true, cpuTicks: 5 });
-    await tree.makeUnreadable({ pid: 2, file: 'io' });
 
     // Act
-    const samples = await collect(collector, context());
+    const ctx = context();
+    await collect(collector, ctx);
+    // It ran since the baseline, so it ranks.
+    await tree.setUptime(UPTIME_SEC + 1);
+    await tree.setProcess({ pid: 2, comm: 'kworker/0:1', kernelThread: true, cpuTicks: 50 });
+    await tree.makeUnreadable({ pid: 2, file: 'io' });
+    const samples = await collect(collector, ctx);
 
     // Assert
     expect(samples[1]).toMatchObject({ processes: [{ pid: 2, comm: 'kworker/0:1' }, { pid: 1 }] });
@@ -248,7 +294,7 @@ describe('pressure collector', () => {
     await tree.setUptime(Number.NaN);
 
     // Act
-    const samples = await collect(collector, context());
+    const samples = await afterBaseline(collector, context());
 
     // Assert
     expect(kinds(samples)).toEqual(['pressure']);
@@ -259,7 +305,7 @@ describe('pressure collector', () => {
     await tree.setMeminfoText('garbage');
 
     // Act
-    const samples = await collect(collector, context());
+    const samples = await afterBaseline(collector, context());
 
     // Assert
     expect(kinds(samples)).toEqual(['processes']);
