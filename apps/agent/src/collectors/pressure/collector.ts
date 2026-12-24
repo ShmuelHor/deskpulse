@@ -159,6 +159,9 @@ export function createPressureCollector(options: PressureCollectorOptions): Coll
     kind: 'collector',
     name: PRESSURE_COLLECTOR_NAME,
     intervalMs: PRESSURE_INTERVAL_MS,
+    reset(): void {
+      previousScan = undefined;
+    },
     collect(context): Promise<readonly Sample[]> {
       const at = now();
       const ts = at.toISOString();

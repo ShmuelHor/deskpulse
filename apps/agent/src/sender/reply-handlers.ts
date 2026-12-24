@@ -1,5 +1,6 @@
 import type { Alert } from '@deskpulse/shared/alerts';
 import type { IngestResult } from '@deskpulse/shared/ingest';
+import type { Tracking } from '../core/tracking.js';
 
 /**
  * Something that acts on the gateway's answer to a batch (SPEC §3 ingest
@@ -11,6 +12,21 @@ export interface ReplyHandler {
   /** For logs, for example `notifier`. */
   readonly name: string;
   handle(reply: IngestResult): Promise<void>;
+}
+
+/**
+ * Follows the pause the reply carries. Only a reply that passed its contract
+ * gets here, and one without the field changes nothing (SPEC §4.4).
+ */
+export function trackOnReply(tracking: Pick<Tracking, 'apply'>): ReplyHandler {
+  return {
+    name: 'tracking',
+    async handle(reply): Promise<void> {
+      if (reply.tracking !== undefined) {
+        await tracking.apply(reply.tracking);
+      }
+    },
+  };
 }
 
 export type Notify = (alert: Alert) => Promise<void>;
