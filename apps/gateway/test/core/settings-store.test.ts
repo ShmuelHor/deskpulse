@@ -91,6 +91,7 @@ describe.skipIf(!available)('createSettingsStore', () => {
       privacy: CHANGED.privacy,
       thresholds: CHANGED.thresholds,
       systemApps: CHANGED.systemApps,
+      pauses: expect.any(Array),
     });
     await database?.pool.query(`UPDATE settings SET value = value - 'layouts'`);
     await settings.write(DEFAULT_SETTINGS);

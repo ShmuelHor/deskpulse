@@ -3,6 +3,8 @@ import type { AppId } from '@deskpulse/shared/common';
 import type { KnownApp } from '@deskpulse/shared/focus';
 import type { Sample } from '@deskpulse/shared/ingest';
 
+import { anonymousSample } from './anonymous-sample.js';
+
 /**
  * `privacy.excludedApps`: nothing about these apps reaches a service (SPEC
  * §4.4). One app is named differently by each source (window class, GNOME
@@ -22,10 +24,6 @@ const GENERIC_PARTS: ReadonlySet<string> = new Set([
   'desktop',
   'linux',
 ]);
-/** What stands in for an excluded app's window sample. It is stored nowhere. */
-const HIDDEN_APP: AppId = 'excluded';
-const HIDDEN_PID = 1;
-
 /** Lowercase, with every run of other characters as one dash. */
 function normalize(name: string): string {
   return name
@@ -115,9 +113,7 @@ export interface KeptSamples {
 
 /**
  * The batch without anything about the excluded apps. An excluded window
- * sample becomes an anonymous "screen locked" one rather than being removed:
- * sessions then ends the previous app's session there, instead of counting the
- * excluded app's time as that app's.
+ * sample becomes an anonymous one rather than being removed.
  */
 export function withoutExcludedSamples(
   samples: readonly Sample[],
@@ -130,9 +126,7 @@ export function withoutExcludedSamples(
   );
   const kept = samples.map((sample): Sample => {
     if (sample.kind === 'window') {
-      return exclusions.matches(sample.wmClass)
-        ? { ...sample, wmClass: HIDDEN_APP, pid: HIDDEN_PID, locked: true }
-        : sample;
+      return exclusions.matches(sample.wmClass) ? anonymousSample(sample) : sample;
     }
     if (sample.kind !== 'processes') {
       return sample;

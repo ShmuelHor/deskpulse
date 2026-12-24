@@ -33,7 +33,7 @@ export async function privacyGateway(saved: Partial<Settings>): Promise<PrivacyG
   const lines: string[] = [];
   const settings: SettingsStore = {
     read: () => Promise.resolve({ ...DEFAULT_SETTINGS, ...saved }),
-    readIngestSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS, ...saved }),
+    readIngestSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS, ...saved, pauses: [] }),
     write: (next) => Promise.resolve(next),
     readLayout: () => Promise.resolve(null),
     writeLayout: () => Promise.resolve(),

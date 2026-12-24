@@ -59,7 +59,7 @@ const ALL_UP: Partial<Record<CallKey, unknown>> = {
 };
 
 const DEPS: IngestDeps = {
-  privacy: () => Promise.resolve(DEFAULT_SETTINGS),
+  privacy: () => Promise.resolve({ ...DEFAULT_SETTINGS, pauses: [] }),
   thresholds: (): Promise<typeof THRESHOLDS> => Promise.resolve(THRESHOLDS),
   systemApps: (): Promise<readonly string[]> => Promise.resolve(['org.gnome.Settings']),
 };

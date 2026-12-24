@@ -9,7 +9,7 @@ export function memorySettings(initial = DEFAULT_SETTINGS): SettingsStore {
   const layouts = new Map<string, StoredLayout>();
   return {
     read: () => Promise.resolve(stored),
-    readIngestSettings: () => Promise.resolve(stored),
+    readIngestSettings: () => Promise.resolve({ ...stored, pauses: [] }),
     write: (settings): Promise<Settings> => {
       stored = settings;
       return Promise.resolve(stored);

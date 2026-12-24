@@ -13,6 +13,7 @@ import {
   withoutExcludedAlerts,
   withoutExcludedSamples,
 } from '../../core/excluded-apps.js';
+import { withoutPausedAlerts, withoutPausedSamples } from '../../core/pauses.js';
 import type { RouteHandler } from '../../core/route-handler.js';
 import { orDegraded, type ServiceClient } from '../../core/service-client.js';
 import {
@@ -39,8 +40,8 @@ export type ThresholdsProvider = () => Promise<Settings['thresholds']>;
 /** The apps the user never wants muted (`Settings.systemApps`). */
 export type SystemAppsProvider = () => Promise<readonly AppId[]>;
 
-/** What the user keeps out of DeskPulse (SPEC §4.4). */
-export type PrivacyChoices = Pick<Settings, 'trackingPaused' | 'privacy'>;
+/** What the user keeps out of DeskPulse, now and in the past (SPEC §4.4). */
+export type PrivacyChoices = Pick<IngestSettings, 'trackingPaused' | 'privacy' | 'pauses'>;
 
 export interface IngestDeps {
   /** `undefined` when the settings cannot be read, which is not the same as "nothing chosen". */
@@ -221,14 +222,17 @@ function trackingFor(
   return batch.samples.length === 0 ? 'active' : undefined;
 }
 
-/** The samples the pause lets through: none while paused. Only their number is logged. */
+/**
+ * The samples the pauses let through: none while paused, and later none that was measured
+ * during a pause. Only their number is logged.
+ */
 function samplesToKeep(
   privacy: PrivacyChoices | undefined,
   batch: IngestBatch,
   log: FastifyBaseLogger,
 ): IngestBatch['samples'] {
   if (privacy?.trackingPaused !== true) {
-    return batch.samples;
+    return withoutPausedSamples(batch.samples, privacy?.pauses ?? []);
   }
   if (batch.samples.length > 0) {
     log.info({ discarded: batch.samples.length }, 'tracking is paused; samples discarded');
@@ -241,8 +245,8 @@ function samplesToKeep(
  * system; forwards closed sessions to reports; routes every alert
  * through focus; and answers with what to notify now and what to mute.
  *
- * The user's privacy choices are applied first (SPEC §4.4): while paused no
- * sample reaches a service, and nothing about an excluded app ever does. A
+ * The user's privacy choices are applied first (SPEC §4.4): no sample from a
+ * pause reaches a service, and nothing about an excluded app ever does. A
  * batch with samples is refused while the settings cannot be read, so the
  * agent keeps it.
  *
@@ -260,11 +264,8 @@ export function createIngest(deps: IngestDeps): RouteHandler<'ingest'> {
     const { samples, pids } = withoutExcludedSamples(samplesToKeep(privacy, body, log), exclusions);
     const stored = await storeSamples(services, deps, { ...body, samples });
     await countClosed(services, stored.closed);
-    const decision = await decide(
-      services,
-      deps,
-      withoutExcludedAlerts(stored.alerts, exclusions, pids),
-    );
+    const alerts = withoutPausedAlerts(stored.alerts, privacy?.pauses ?? []);
+    const decision = await decide(services, deps, withoutExcludedAlerts(alerts, exclusions, pids));
     const degraded: ServiceName[] = decision.degradedBy ? ['focus'] : [];
     const state = trackingFor(privacy, body);
     const tracking = state === undefined ? {} : { tracking: state };

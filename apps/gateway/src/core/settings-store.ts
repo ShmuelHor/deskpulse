@@ -7,6 +7,8 @@ import { type ColumnType, sql } from 'kysely';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
+import type { Pause } from './pauses.js';
+
 /** SPEC §4.1 load thresholds: `some avg10` percent that opens a memory, cpu or io incident. */
 const DEFAULT_THRESHOLDS = { memory: 10, cpu: 40, io: 30 };
 
@@ -26,10 +28,18 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** The settings ingest and the known-apps report depend on. */
-const IngestSettings = z.object(
+const IngestChoices = z.object(
   Settings.pick({ trackingPaused: true, privacy: true, thresholds: true, systemApps: true }).shape,
 );
-export type IngestSettings = z.infer<typeof IngestSettings>;
+/** The migration keeps no more than this many, merging the oldest. */
+const MAX_PAUSES = 1_000;
+const PauseRows = z
+  .array(z.object({ paused_at: z.date(), resumed_at: z.date().nullable() }))
+  .max(MAX_PAUSES);
+export type IngestSettings = z.infer<typeof IngestChoices> & {
+  /** Every recorded pause, the open one included. */
+  readonly pauses: readonly Pause[];
+};
 
 /** `gateway.settings`, the only data the gateway owns (SPEC §5 gateway). */
 export interface SettingsStore {
@@ -37,7 +47,8 @@ export interface SettingsStore {
   read(): Promise<Settings>;
   /**
    * Only what ingest depends on, so an invalid value elsewhere in the row (a page layout, say)
-   * does not stop the agent's batches. The defaults when none were saved yet.
+   * does not stop the agent's batches. The defaults when none were saved yet. Rejects too when
+   * the recorded pauses cannot be read.
    */
   readIngestSettings(): Promise<IngestSettings>;
   /** Replaces all settings and returns what is now stored. */
@@ -58,6 +69,8 @@ type Json = ColumnType<unknown, string, string>;
 
 interface GatewayTables {
   settings: { id: boolean; value: Json };
+  /** Written by a trigger on `settings` alone. */
+  tracking_pauses: { paused_at: Date; resumed_at: Date | null };
 }
 
 /**
@@ -93,7 +106,16 @@ export function createSettingsStore(pool: Pool): SettingsStore {
     read,
     async readIngestSettings(): Promise<IngestSettings> {
       const row = await readRow();
-      return IngestSettings.parse(row === undefined ? DEFAULT_SETTINGS : row.value);
+      const choices = IngestChoices.parse(row === undefined ? DEFAULT_SETTINGS : row.value);
+      // After the settings, so a pause saved in between is already covered.
+      const rows = PauseRows.parse(
+        await db.selectFrom('tracking_pauses').select(['paused_at', 'resumed_at']).execute(),
+      );
+      const pauses = rows.map(({ paused_at, resumed_at }) => ({
+        fromMs: paused_at.getTime(),
+        toMs: resumed_at?.getTime() ?? null,
+      }));
+      return { ...choices, pauses };
     },
     async write(settings): Promise<Settings> {
       const value = JSON.stringify(Settings.parse(settings));
