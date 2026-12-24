@@ -52,5 +52,18 @@
   },
   "toast": {
     "saved": "Settings saved"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "hint": "Choose how early DeskPulse alerts you. Low: only when things are really bad. High: early, for milder strain too.",
+    "low": "Low",
+    "normal": "Normal",
+    "high": "High",
+    "memory": "Memory",
+    "cpu": "Processor",
+    "io": "Disk activity",
+    "temperature": "Temperature",
+    "disk": "Disk space",
+    "diskNote": "There are no disk space alerts yet. Your choice is saved for when there are."
   }
 }

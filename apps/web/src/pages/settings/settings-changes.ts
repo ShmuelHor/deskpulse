@@ -1,4 +1,8 @@
-import type { Settings } from '@deskpulse/shared/settings';
+import {
+  type AlertSensitivity,
+  DEFAULT_ALERT_SENSITIVITY,
+  type Settings,
+} from '@deskpulse/shared/settings';
 
 /** Which apps the user added to a list (`true`) or took off it (`false`). */
 export type AppMarks = Readonly<Record<string, boolean>>;
@@ -14,6 +18,8 @@ export interface SettingsChanges {
   readonly trackingPaused?: boolean;
   readonly excludedApps?: AppMarks;
   readonly systemApps?: AppMarks;
+  /** Only the resources the user picked a level for. */
+  readonly alertSensitivity?: Partial<AlertSensitivity>;
 }
 
 export const NO_CHANGES: SettingsChanges = {};
@@ -28,10 +34,22 @@ function marked(list: readonly string[], marks: AppMarks = {}): string[] {
 
 /** The settings with the user's changes on them; everything else stays as it was read. */
 export function applyChanges(settings: Settings, changes: SettingsChanges): Settings {
-  const { excludedApps, systemApps, ...values } = changes;
+  const { excludedApps, systemApps, alertSensitivity, ...values } = changes;
+  // Left out until a level is picked, as the settings themselves leave it out.
+  const levels =
+    Object.keys(alertSensitivity ?? {}).length === 0
+      ? {}
+      : {
+          alertSensitivity: {
+            ...DEFAULT_ALERT_SENSITIVITY,
+            ...settings.alertSensitivity,
+            ...alertSensitivity,
+          },
+        };
   return {
     ...settings,
     ...values,
+    ...levels,
     privacy: {
       ...settings.privacy,
       excludedApps: marked(settings.privacy.excludedApps, excludedApps),
@@ -47,23 +65,25 @@ export function withChange(pending: SettingsChanges, change: SettingsChanges): S
     ...change,
     excludedApps: { ...pending.excludedApps, ...change.excludedApps },
     systemApps: { ...pending.systemApps, ...change.systemApps },
+    alertSensitivity: { ...pending.alertSensitivity, ...change.alertSensitivity },
   };
 }
 
-function unsentMarks(pending: AppMarks = {}, sent: AppMarks = {}): AppMarks {
-  return Object.fromEntries(Object.entries(pending).filter(([appId, on]) => sent[appId] !== on));
+function unsent<T extends object>(pending: T | undefined, sent: T | undefined): T {
+  const saved: Readonly<Record<string, unknown>> = { ...sent };
+  return Object.fromEntries(
+    Object.entries(pending ?? {}).filter(([key, value]) => saved[key] !== value),
+  ) as T;
 }
 
 /** What is still waiting after `sent` was saved: choices made or altered since then. */
 export function withoutSaved(pending: SettingsChanges, sent: SettingsChanges): SettingsChanges {
-  const { excludedApps, systemApps, ...values } = pending;
-  const unsent = Object.fromEntries(
-    Object.entries(values).filter(([key, value]) => sent[key as keyof typeof values] !== value),
-  ) as typeof values;
+  const { excludedApps, systemApps, alertSensitivity, ...values } = pending;
   return {
-    ...unsent,
-    excludedApps: unsentMarks(excludedApps, sent.excludedApps),
-    systemApps: unsentMarks(systemApps, sent.systemApps),
+    ...unsent(values, sent),
+    excludedApps: unsent(excludedApps, sent.excludedApps),
+    systemApps: unsent(systemApps, sent.systemApps),
+    alertSensitivity: unsent(alertSensitivity, sent.alertSensitivity),
   };
 }
 
@@ -71,7 +91,10 @@ export function withoutSaved(pending: SettingsChanges, sent: SettingsChanges): S
 export function hasChanges({
   excludedApps = {},
   systemApps = {},
+  alertSensitivity = {},
   ...values
 }: SettingsChanges): boolean {
-  return [values, excludedApps, systemApps].some((part) => Object.keys(part).length > 0);
+  return [values, excludedApps, systemApps, alertSensitivity].some(
+    (part) => Object.keys(part).length > 0,
+  );
 }

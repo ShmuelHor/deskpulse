@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { settingsFixture } from '@deskpulse/shared/fixtures/data';
-import type { Settings } from '@deskpulse/shared/settings';
+import { DEFAULT_ALERT_SENSITIVITY, type Settings } from '@deskpulse/shared/settings';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -24,6 +24,12 @@ const PAGE_TEST_TIMEOUT_MS = 20_000;
 const HOSTILE_NAME = '<img src=x onerror=alert(1)>';
 /** How often the repeated-choice test flips the switch. */
 const CLICKS = 3;
+
+const RESOURCE_LABELS = ['Memory', 'Processor', 'Disk activity', 'Temperature', 'Disk space'];
+
+function withoutLevels({ alertSensitivity: _levels, ...settings }: Settings): Settings {
+  return settings;
+}
 
 const SAVED: Settings = { ...settingsFixture, language: 'en', theme: 'light' };
 
@@ -412,5 +418,53 @@ describe('Settings page', { timeout: PAGE_TEST_TIMEOUT_MS }, () => {
     const announced = outcome === 'resolve' ? notifier.success : notifier.error;
     await waitFor(() => expect(announced).toHaveBeenCalled());
     await waitFor(() => expect(i18n.resolvedLanguage).toBe(language));
+  });
+
+  it('shows normal for every resource while no level was chosen', async () => {
+    const gateway = fakeGateway();
+    gateway.stored = withoutLevels(gateway.stored);
+    renderPage(gateway.client);
+    await pauseSwitch();
+
+    for (const resource of RESOURCE_LABELS) {
+      const choice = within(screen.getByRole('group', { name: resource }));
+      expect(choice.getByRole('button', { name: 'Normal' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    }
+  });
+
+  it('writes only the picked level on top of levels chosen elsewhere', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    gateway.stored = withoutLevels(gateway.stored);
+    renderPage(gateway.client);
+    await pauseSwitch();
+
+    gateway.stored = {
+      ...gateway.stored,
+      alertSensitivity: { ...DEFAULT_ALERT_SENSITIVITY, memory: 'low' },
+    };
+    const processor = within(screen.getByRole('group', { name: 'Processor' }));
+    await user.click(processor.getByRole('button', { name: 'High' }));
+
+    await waitFor(() => expect(gateway.writes).toHaveLength(1));
+    expect(gateway.writes[0]?.alertSensitivity).toEqual({
+      ...DEFAULT_ALERT_SENSITIVITY,
+      memory: 'low',
+      cpu: 'high',
+    });
+  });
+
+  it('writes no levels when something else is changed', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    gateway.stored = withoutLevels(gateway.stored);
+    renderPage(gateway.client);
+
+    await user.click(await pauseSwitch());
+
+    await waitFor(() => expect(gateway.writes).toHaveLength(1));
+    expect(gateway.writes[0]).not.toHaveProperty('alertSensitivity');
   });
 });
