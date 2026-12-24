@@ -49,6 +49,10 @@ export type FocusStart = z.infer<typeof FocusStart>;
 /**
  * `POST /v1/focus/extend`: moves the running session's end `minutes` later. The
  * reply is the `FocusState`; with nothing running it changes nothing.
+ *
+ * A session never runs longer than `LIMITS.focusSessionMinutes` from its start.
+ * An extension that would pass that is rejected whole with 409 `CONFLICT`: the
+ * session keeps its end, the extension is never shortened to fit.
  */
 export const FocusExtend = z.strictObject({
   minutes: z.int().min(1).max(LIMITS.focusMinutes),
@@ -79,7 +83,10 @@ export type FocusChange = z.infer<typeof FocusChange>;
 
 const HeldAlertItems = z.array(QueuedAlert).max(LIMITS.listSize);
 
-/** `GET /v1/focus/held`: what the running session holds back, oldest first. */
+/**
+ * `GET /v1/focus/held`: what the running session holds back, oldest first. Above
+ * `LIMITS.listSize` the newest are kept.
+ */
 export const HeldAlerts = z.strictObject({ items: HeldAlertItems });
 export type HeldAlerts = z.infer<typeof HeldAlerts>;
 
@@ -94,8 +101,7 @@ export type AlertQueue = HeldAlerts;
 export const FocusEndReason = z.enum(['completed', 'stopped', 'replaced']);
 export type FocusEndReason = z.infer<typeof FocusEndReason>;
 
-/** A finished focus session: `GET /v1/focus/summary/:id`. */
-export const FocusSummary = z.strictObject({
+const FocusSummaryFields = z.strictObject({
   sessionId: EntityId,
   /** `null` once the profile was deleted. */
   profileId: EntityId.nullable(),
@@ -104,11 +110,30 @@ export const FocusSummary = z.strictObject({
   endedAt: Timestamp,
   durationSeconds: Seconds,
   endReason: FocusEndReason,
-  /** What it held back, oldest first. Empty when nothing was held or nothing is kept any more. */
-  heldAlerts: HeldAlertItems,
+  /**
+   * What it held back, oldest first: the newest `LIMITS.listSize` of them. Kept as
+   * long as the session, so empty always means nothing waited. `null` when they
+   * were not recorded, for a session that ended before they were kept per session.
+   */
+  heldAlerts: HeldAlertItems.nullable(),
+  /** How many it held, those not listed included. `null` exactly when `heldAlerts` is. */
+  heldAlertsTotal: z.int().min(0).max(LIMITS.heldAlertsTotal).nullable(),
   /** No session that ended in the same week (from Sunday, local time) ran longer. */
   longestThisWeek: z.boolean(),
 });
+
+/**
+ * A finished focus session: `GET /v1/focus/summary/:id`. A session past its end
+ * time is finished, even before anything has closed it. The route answers 404 for
+ * a session still running and for an unknown ID.
+ */
+export const FocusSummary = FocusSummaryFields.refine(
+  ({ heldAlerts, heldAlertsTotal }) =>
+    heldAlerts === null || heldAlertsTotal === null
+      ? heldAlerts === heldAlertsTotal
+      : heldAlertsTotal >= heldAlerts.length,
+  { path: ['heldAlertsTotal'], message: 'must cover heldAlerts, and be null with it' },
+);
 export type FocusSummary = z.infer<typeof FocusSummary>;
 
 export const KnownAppSource = z.enum(['desktop', 'gsettings']);

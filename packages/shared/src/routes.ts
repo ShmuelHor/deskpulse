@@ -214,7 +214,7 @@ export const routes = {
     path: '/v1/focus/summary',
     auth: 'session',
     status: 200,
-    /** `null` until a session has finished. */
+    /** The last finished session, past its end time included; `null` before there is one. */
     response: FocusSummary.nullable(),
   },
   focusSummary: {

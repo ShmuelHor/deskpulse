@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusSummaryFixture } from '../src/fixtures/data.js';
+import { focusSummaryFixture, focusSummaryUnrecordedFixture } from '../src/fixtures/data.js';
 import {
   AlertQueue,
   FocusChange,
@@ -86,6 +86,7 @@ describe('focus', () => {
         profileId: null,
         durationSeconds: 0,
         heldAlerts: [],
+        heldAlertsTotal: 0,
         longestThisWeek: false,
       }).success,
     ).toBe(true);
@@ -113,15 +114,31 @@ describe('focus', () => {
     }
   });
 
+  it('tells alerts that were not recorded from none having waited', () => {
+    expect(FocusSummary.parse(focusSummaryUnrecordedFixture).heldAlerts).toBeNull();
+    for (const change of [{ heldAlerts: null }, { heldAlertsTotal: null }]) {
+      const result = FocusSummary.safeParse({ ...focusSummaryFixture, ...change });
+      expect(result.success, JSON.stringify(change)).toBe(false);
+    }
+  });
+
+  it('counts at least the listed alerts, up to the limit', () => {
+    const total = (heldAlertsTotal: number): boolean =>
+      FocusSummary.safeParse({ ...focusSummaryFixture, heldAlertsTotal }).success;
+    expect(total(LIMITS.heldAlertsTotal)).toBe(true);
+    expect(total(LIMITS.heldAlertsTotal + 1)).toBe(false);
+    expect(total(0)).toBe(false);
+  });
+
   it('bounds the held alerts, in the list and in a summary', () => {
-    const [held] = focusSummaryFixture.heldAlerts;
+    const [held] = focusSummaryFixture.heldAlerts ?? [];
     const full = Array.from({ length: LIMITS.listSize }, () => held);
     const over = [...full, held];
     expect(HeldAlerts.safeParse({ items: full }).success).toBe(true);
     expect(HeldAlerts.safeParse({ items: over }).success).toBe(false);
     expect(HeldAlerts.safeParse({ items: [], total: 0 }).success).toBe(false);
-    expect(FocusSummary.safeParse({ ...focusSummaryFixture, heldAlerts: over }).success).toBe(
-      false,
-    );
+    const summary = { ...focusSummaryFixture, heldAlertsTotal: over.length };
+    expect(FocusSummary.safeParse({ ...summary, heldAlerts: full }).success).toBe(true);
+    expect(FocusSummary.safeParse({ ...summary, heldAlerts: over }).success).toBe(false);
   });
 });

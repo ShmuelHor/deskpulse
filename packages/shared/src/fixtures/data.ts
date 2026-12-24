@@ -94,7 +94,15 @@ export const focusSummaryFixture: FocusSummary = {
   durationSeconds: 3_600,
   endReason: 'completed',
   heldAlerts: [{ alert: alertFixture, queuedAt: '2026-11-08T09:30:00.000Z' }],
+  heldAlertsTotal: 1,
   longestThisWeek: true,
+};
+
+/** A session that ended before held alerts were recorded per session. */
+export const focusSummaryUnrecordedFixture: FocusSummary = {
+  ...focusSummaryFixture,
+  heldAlerts: null,
+  heldAlertsTotal: null,
 };
 
 export const settingsFixture: Settings = {
