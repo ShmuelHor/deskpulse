@@ -8,6 +8,7 @@ import {
   FIXTURE_DATE,
   FIXTURE_NOW,
   focusActiveFixture,
+  focusSummaryFixture,
   incidentFixture,
   layoutFixture,
   profileFixture,
@@ -84,11 +85,15 @@ export const responseFixtures: ResponseFixtures = {
     state: { active: false },
     commands: { mute: [], restore: profileFixture.mutedApps },
   },
+  focusExtend: { ...focusActiveFixture, endsAt: '2026-11-08T11:15:00.000Z' },
   focusState: focusActiveFixture,
   listProfiles: { items: [profileFixture] },
   createProfile: profileFixture,
   updateProfile: profileFixture,
   deleteProfile: null,
+  focusLastSummary: focusSummaryFixture,
+  focusSummary: focusSummaryFixture,
+  focusHeld: { items: [{ alert: alertFixture, queuedAt: FIXTURE_NOW }] },
   focusQueue: { items: [{ alert: alertFixture, queuedAt: FIXTURE_NOW }] },
   listKnownApps: {
     items: [
