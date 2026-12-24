@@ -206,7 +206,12 @@ All of them: Fastify + TypeScript, Kysely over Postgres, `GET /health`, pino log
 - **Entities:** `profiles` (name, muted apps, exceptions, mute new apps), `focus_sessions`, `held_alerts`, `known_apps`
 - **Alert rule (fixed, no settings):** "battery almost empty" always gets through. Everything else is delivered right away outside focus and held during focus, then shown in the focus-end summary. Duplicate alerts (same key within 10 min) are dropped. Alert sensitivity (T85) changes only when a resource alert opens, never how it is delivered
 - **API:** `POST /start`, `POST /stop`, `GET /state`, CRUD for `/profiles`, `POST /route`, `GET /queue`, `GET /known-apps`, `POST /known-apps`
-- **Wave 4 API:** `GET /held` replaces `/queue`, and `POST /extend` and `GET /summary/<id>` are added (T69)
+- **Wave 4 API** (T69), public under `/v1/focus`:
+  - `GET /held` replaces `/queue`, which stays until the web reads `/held`
+  - `POST /extend {minutes}` moves the running session's end later. With nothing running it changes nothing. A session never runs longer than 24 hours from its start, extensions included: an extension past that is rejected whole (409 `CONFLICT`) and changes nothing
+  - `GET /summary/<id>` is one finished session: profile, start, real end and length, why it ended (`completed`, `stopped` or `replaced`), what it held, and whether no session that ended that week ran longer. A running or unknown ID is 404
+  - `GET /summary` is the same for the last finished session, or `null` before there is one. A session past its end time is finished, even before anything closes it
+  - Held alerts are kept as long as their session, so an empty list means nothing waited; `null` means the session ended before they were recorded. A session lists the newest 500 and gives the total
 
 ### gateway
 - **Authentication:** the agent sends `Authorization: Bearer <AGENT_TOKEN>`; the web gets a session cookie through `GET /v1/session`, only from the origin `http://127.0.0.1:4710` or `http://localhost:4710` (the desktop app loads that same origin)

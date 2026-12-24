@@ -11,14 +11,14 @@ interface ApplySavedSettingsProps {
 }
 
 /**
- * Applies the saved language and theme once, when the settings first load. If
+ * Applies the saved language, theme and palette once, when the settings first load. If
  * the gateway is down nothing happens and the defaults stay. Later changes are
  * the user's own, made on the Settings page, so they are never
  * overwritten by a refetch.
  */
 export function ApplySavedSettings({ client }: ApplySavedSettingsProps): null {
   const { i18n } = useTranslation();
-  const { setPreference } = useTheme();
+  const { setPreference, setPalette } = useTheme();
   const { data } = useQuery(settingsQuery(client));
   const applied = useRef(false);
 
@@ -29,7 +29,8 @@ export function ApplySavedSettings({ client }: ApplySavedSettingsProps): null {
     applied.current = true;
     void i18n.changeLanguage(data.language);
     setPreference(data.theme);
-  }, [data, i18n, setPreference]);
+    setPalette(data.palette);
+  }, [data, i18n, setPreference, setPalette]);
 
   return null;
 }
