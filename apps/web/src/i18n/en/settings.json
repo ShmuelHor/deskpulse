@@ -1,39 +1,56 @@
 {
   "title": "Settings",
   "error": "Settings could not be loaded.",
-  "save": "Save settings",
-  "listHint": "One app ID per line, or separated by commas.",
+  "retry": "Try again",
+  "unsaved": {
+    "message": "Your change was not saved and is not in effect.",
+    "discard": "Discard"
+  },
   "sections": {
     "appearance": "Appearance",
-    "privacy": "Privacy",
-    "thresholds": "Pressure thresholds",
-    "systemApps": "System apps",
-    "quietHours": "Quiet hours"
+    "tracking": "Tracking"
   },
-  "language": { "label": "Language", "he": "Hebrew", "en": "English" },
+  "language": {
+    "label": "Language",
+    "he": "Hebrew",
+    "en": "English"
+  },
   "theme": {
     "label": "Color theme",
     "system": "Follow the system",
     "light": "Light",
     "dark": "Dark"
   },
-  "privacy": {
-    "excludedApps": "Apps that are never tracked"
+  "palette": {
+    "label": "Palette",
+    "stone-mustard": "Stone and mustard",
+    "navy": "Navy",
+    "violet": "Violet",
+    "berry": "Berry",
+    "ocean": "Ocean",
+    "crimson": "Crimson",
+    "plum": "Plum",
+    "dusty-rose": "Dusty rose",
+    "indigo": "Indigo",
+    "graphite": "Graphite"
   },
-  "thresholds": {
-    "memory": "Memory pressure (%)",
-    "cpu": "CPU pressure (%)",
-    "io": "Disk pressure (%)"
+  "tracking": {
+    "pause": "Pause tracking",
+    "hint": "Nothing is recorded while tracking is paused. A change takes effect within one send cycle, about a minute."
+  },
+  "apps": {
+    "failed": "The apps on this computer could not be read.",
+    "none": "No apps have been found on this computer yet."
+  },
+  "excludedApps": {
+    "title": "Apps not to track",
+    "hint": "DeskPulse stops recording the apps you choose. Data already stored stays."
   },
   "systemApps": {
-    "label": "Apps that are never muted",
-    "hint": "These are added to the built-in list of system apps."
+    "title": "Apps that are never muted",
+    "hint": "Focus never mutes the apps you choose. System apps are never muted anyway."
   },
-  "quietHours": { "enabled": "Quiet hours", "start": "From", "end": "Until" },
-  "errors": {
-    "appList": "Use app IDs made of letters, digits, dots, dashes and underscores.",
-    "percent": "Enter a number from 0 to 100.",
-    "time": "Enter a time of day."
-  },
-  "toast": { "saved": "Settings saved" }
+  "toast": {
+    "saved": "Settings saved"
+  }
 }
