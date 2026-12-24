@@ -88,7 +88,13 @@
     "memoryLeak": {
       "title": "ייתכן שיש דליפת זיכרון",
       "body": "{{comm}} גדל ב-{{mbPerHour}} MB בכל שעה."
-    }
+    },
+    "resource": {
+      "cpu": "המעבד",
+      "memory": "הזיכרון",
+      "io": "הדיסק"
+    },
+    "unknownApp": "לא ידוע"
   },
   "bannerProfile": "פרופיל {{name}}.",
   "bannerMuted": "מושתקות: {{apps}}.",
