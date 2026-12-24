@@ -1,4 +1,4 @@
-import type { Settings } from '@deskpulse/shared/settings';
+import { DEFAULT_ALERT_SENSITIVITY, type Settings } from '@deskpulse/shared/settings';
 import { pino } from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -68,6 +68,26 @@ describe.skipIf(!available)('createSettingsStore', () => {
     expect(await settings.write(CHANGED)).toEqual(CHANGED);
     expect(await settings.write(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
     expect(await settings.read()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('keeps the alert sensitivity outside the value the previous gateway parses', async () => {
+    const settings = store();
+    const alertSensitivity = { ...DEFAULT_ALERT_SENSITIVITY, memory: 'low' as const };
+
+    expect(await settings.write({ ...CHANGED, alertSensitivity })).toEqual({
+      ...CHANGED,
+      alertSensitivity,
+    });
+    const row = await database?.pool.query(
+      "SELECT value ? 'alertSensitivity' AS in_value FROM settings",
+    );
+    expect(row?.rows).toEqual([{ in_value: false }]);
+
+    // An older web tab sends none, and nothing is lost.
+    expect(await settings.write(CHANGED)).toEqual({ ...CHANGED, alertSensitivity });
+    await settings.write({ ...DEFAULT_SETTINGS, alertSensitivity: DEFAULT_ALERT_SENSITIVITY });
+    expect((await settings.read()).alertSensitivity).toEqual(DEFAULT_ALERT_SENSITIVITY);
+    await database?.pool.query('UPDATE settings SET alert_sensitivity = NULL');
   });
 
   it('refuses a value that does not match the schema, so nothing bad is stored', async () => {
