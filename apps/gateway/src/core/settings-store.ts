@@ -42,7 +42,7 @@ const IngestSensitivity = z.object({
 });
 export type IngestSettings = z.infer<typeof IngestChoices> & {
   /** Absent while the user chose no level. */
-  readonly alertSensitivity?: AlertSensitivity;
+  readonly alertSensitivity?: AlertSensitivity | undefined;
   /** Every recorded pause, the open one included. */
   readonly pauses: readonly Pause[];
 };

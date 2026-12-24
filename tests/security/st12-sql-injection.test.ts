@@ -558,7 +558,7 @@ describe('ST12 SQL injection', () => {
 
         const result = SystemSampleResult.parse((await send('POST', '/samples', batch)).json);
         expect(result.alerts.map((alert) => alert.params)).toMatchObject([
-          { comm: stored(payload) },
+          { culprit: stored(payload) },
         ]);
       }
       const range = `from=${ts(0)}&to=${ts(PAYLOADS.length)}`;
