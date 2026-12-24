@@ -2,7 +2,7 @@ import { Alert } from '@deskpulse/shared/alerts';
 import { LocalDate } from '@deskpulse/shared/common';
 import { PressureSample, ProcessSample, ThermalSample } from '@deskpulse/shared/ingest';
 import { LIMITS } from '@deskpulse/shared/limits';
-import { Settings } from '@deskpulse/shared/settings';
+import { AlertSensitivity, Settings } from '@deskpulse/shared/settings';
 import { z } from 'zod';
 
 /**
@@ -25,6 +25,8 @@ export type SystemSample = z.infer<typeof SystemSample>;
  */
 export const SampleBatch = z.strictObject({
   thresholds: Settings.shape.thresholds,
+  /** Accepted ahead of its use, so that a gateway which sends it is never rejected. */
+  alertSensitivity: AlertSensitivity.optional(),
   samples: z.array(SystemSample).min(1).max(LIMITS.ingestSamples),
 });
 export type SampleBatch = z.infer<typeof SampleBatch>;

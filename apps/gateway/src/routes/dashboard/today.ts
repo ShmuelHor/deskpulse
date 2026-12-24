@@ -1,11 +1,11 @@
 import { BatteryNow } from '@deskpulse/shared/battery';
 import type { TimeRangeQuery } from '@deskpulse/shared/common';
-import { FocusState } from '@deskpulse/shared/focus';
 import { DayReport } from '@deskpulse/shared/reports';
 import { IncidentList } from '@deskpulse/shared/system';
 
 import type { RouteHandler } from '../../core/route-handler.js';
 import { degradedServices, orDegraded } from '../../core/service-client.js';
+import { FocusStateReply } from '../focus/contracts.js';
 
 /**
  * An open incident overlaps any range that reaches the present, so a short
@@ -55,7 +55,7 @@ export function createDashboardToday(deps: DashboardDeps): RouteHandler<'dashboa
         }),
       ),
       orDegraded('focus', () =>
-        services.call('focus', { method: 'GET', path: '/state', response: FocusState }),
+        services.call('focus', { method: 'GET', path: '/state', response: FocusStateReply }),
       ),
     ]);
     return {

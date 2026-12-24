@@ -1,4 +1,3 @@
-import type { QueuedAlert } from '@deskpulse/shared/alerts';
 import { LIMITS } from '@deskpulse/shared/limits';
 
 import type { RouteRequest, RouteResult } from '../contracts.js';
@@ -7,13 +6,13 @@ import { RATE_LIMIT_MS, routeAlerts } from '../domain/route-alerts.js';
 import { closeSession } from './focus-sessions.js';
 import type { FocusStore } from './store.js';
 
-/** The queue holds at most what `GET /queue` can return; the oldest alerts go first. */
-export const QUEUE_CAPACITY = LIMITS.listSize;
+/** A session lists at most what the contracts can return; the oldest alerts go first. */
+export const HELD_CAPACITY = LIMITS.listSize;
 
 /**
  * Decides an ingest batch's alerts: deliver now, queue, or drop as a duplicate.
- * A session that ran out since the last call is closed first, so its
- * summary rides back on this reply and new alerts are routed as outside focus.
+ * A session that ran out since the last call is closed first, and new alerts are
+ * routed as outside focus.
  */
 export function routeIncoming(
   store: FocusStore,
@@ -25,7 +24,9 @@ export function routeIncoming(
     await tx.lock();
     const open = await tx.openSession();
     const inFocus = isRunning(open, nowMs);
-    const summary = open !== null && !inFocus ? await closeSession(tx, open, nowMs) : null;
+    if (open !== null && !inFocus) {
+      await closeSession(tx, open, nowMs, 'completed');
+    }
 
     await tx.forgetAcceptedBefore(nowMs - RATE_LIMIT_MS);
     const outcome = routeAlerts({
@@ -35,17 +36,14 @@ export function routeIncoming(
       nowMs,
     });
     await tx.recordAccepted(outcome.acceptedKeys, nowMs);
-    await tx.enqueue(outcome.queue, nowMs, QUEUE_CAPACITY);
+    if (inFocus) {
+      await tx.holdAlerts(open.id, outcome.queue, nowMs, HELD_CAPACITY);
+    }
 
     return {
       deliver: outcome.deliver,
       queued: outcome.queue.length,
       rateLimited: outcome.limited,
-      summary,
     };
   });
-}
-
-export function listQueue(store: FocusStore): Promise<QueuedAlert[]> {
-  return store.transaction((tx) => tx.listQueue(QUEUE_CAPACITY));
 }

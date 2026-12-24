@@ -8,18 +8,18 @@ import type { FocusDatabase } from './database.js';
 type Db = Kysely<FocusDatabase>;
 
 const AcceptedRow = z.object({ alert_key: z.string(), accepted_at: z.date() });
-const QueuedRow = z.object({
+const HeldRow = z.object({
   alert_key: z.string(),
   type: AlertType,
   ts: z.date(),
   params: AlertParams,
   queued_at: z.date(),
 });
-type QueuedRow = z.infer<typeof QueuedRow>;
+type HeldRow = z.infer<typeof HeldRow>;
 
-const QUEUED_COLUMNS = ['alert_key', 'type', 'ts', 'params', 'queued_at'] as const;
+const HELD_COLUMNS = ['alert_key', 'type', 'ts', 'params', 'queued_at'] as const;
 
-function toQueuedAlert(row: QueuedRow): QueuedAlert {
+function toQueuedAlert(row: HeldRow): QueuedAlert {
   return QueuedAlert.parse({
     alert: {
       alertKey: row.alert_key,
@@ -86,9 +86,10 @@ interface AlertBatchRow {
   readonly params: string;
 }
 
-/** Appends in order, then keeps only the newest `capacity` alerts. */
-export async function enqueue(
+/** Appends in order, counts them, then lists only the newest `capacity` of the session's. */
+export async function holdAlerts(
   db: Db,
+  sessionId: string,
   alerts: readonly Alert[],
   atMs: number,
   capacity: number,
@@ -119,12 +120,13 @@ export async function enqueue(
     { ordinality: 'ord' },
   );
   await db
-    .insertInto('queued_alerts')
-    .columns([...QUEUED_COLUMNS])
+    .insertInto('held_alerts')
+    .columns(['session_id', ...HELD_COLUMNS])
     .expression((eb) =>
       eb
         .selectFrom(batch)
         .select([
+          sql<string>`${sessionId}::uuid`.as('session_id'),
           't.alert_key',
           't.type',
           't.ts',
@@ -134,36 +136,36 @@ export async function enqueue(
         .orderBy(sql.ref('t.ord')),
     )
     .execute();
+  // `NULL + n` stays NULL: a session whose alerts were not recorded stays so.
   await db
-    .deleteFrom('queued_alerts')
+    .updateTable('focus_sessions')
+    .set({ held_total: sql<number>`held_total + ${alerts.length}::int` })
+    .where('id', '=', sessionId)
+    .execute();
+  await db
+    .deleteFrom('held_alerts')
+    .where('session_id', '=', sessionId)
     .where('id', 'not in', (eb) =>
-      eb.selectFrom('queued_alerts').select('id').orderBy('id', 'desc').limit(capacity),
+      eb
+        .selectFrom('held_alerts')
+        .select('id')
+        .where('session_id', '=', sessionId)
+        .orderBy('id', 'desc')
+        .limit(capacity),
     )
     .execute();
 }
 
-export async function listQueue(db: Db, limit: number): Promise<QueuedAlert[]> {
+export async function listHeld(db: Db, sessionId: string, limit: number): Promise<QueuedAlert[]> {
   const rows = parseRows(
-    QueuedRow,
+    HeldRow,
     await db
-      .selectFrom('queued_alerts')
-      .select(QUEUED_COLUMNS)
-      .orderBy('id')
+      .selectFrom('held_alerts')
+      .select(HELD_COLUMNS)
+      .where('session_id', '=', sessionId)
+      .orderBy('id', 'desc')
       .limit(limit)
       .execute(),
   );
-  return rows.map(toQueuedAlert);
-}
-
-export async function drainQueue(db: Db): Promise<QueuedAlert[]> {
-  const rows = parseRows(
-    QueuedRow,
-    await db
-      .with('drained', (qb) => qb.deleteFrom('queued_alerts').returning(['id', ...QUEUED_COLUMNS]))
-      .selectFrom('drained')
-      .select(QUEUED_COLUMNS)
-      .orderBy('id')
-      .execute(),
-  );
-  return rows.map(toQueuedAlert);
+  return rows.reverse().map(toQueuedAlert);
 }

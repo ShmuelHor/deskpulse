@@ -20,6 +20,8 @@ export interface FocusSessionsTable {
   readonly ends_at: Timestamp;
   readonly ended_at: Timestamp | null;
   readonly muted_apps: string[];
+  readonly end_reason: string | null;
+  readonly held_total: number | null;
 }
 
 export interface KnownAppsTable {
@@ -44,11 +46,17 @@ export interface QueuedAlertsTable {
   readonly queued_at: Timestamp;
 }
 
+export interface HeldAlertsTable extends QueuedAlertsTable {
+  readonly session_id: string;
+}
+
 /** The `focus` schema, as its migrations create it. */
 export interface FocusDatabase {
   readonly profiles: ProfilesTable;
   readonly focus_sessions: FocusSessionsTable;
   readonly known_apps: KnownAppsTable;
   readonly alert_rate_limits: AlertRateLimitsTable;
+  /** Unused since `held_alerts`; kept so the previous version still runs. */
   readonly queued_alerts: QueuedAlertsTable;
+  readonly held_alerts: HeldAlertsTable;
 }

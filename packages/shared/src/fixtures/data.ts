@@ -112,6 +112,13 @@ export const settingsFixture: Settings = {
   trackingPaused: false,
   privacy: { excludedApps: ['keepassxc'] },
   thresholds: { memory: 10, cpu: 40, io: 30 },
+  alertSensitivity: {
+    memory: 'normal',
+    cpu: 'high',
+    io: 'normal',
+    temperature: 'low',
+    disk: 'normal',
+  },
   systemApps: ['org.gnome.Settings'],
   quietHours: { enabled: true, start: '22:00', end: '07:00' },
 };

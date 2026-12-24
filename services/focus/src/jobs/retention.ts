@@ -6,7 +6,10 @@ import type { Logger } from 'pino';
 
 const RAW_RETENTION_DAYS = 90;
 
-/** Raw rows only: profiles, focus sessions and known apps are kept. */
+/**
+ * Profiles, focus sessions with what they held, and known apps are kept.
+ * `queued_alerts` is only written by the previous version, so its rows age out.
+ */
 export const RETENTION_TARGETS: readonly RetentionTarget[] = [
   { table: 'queued_alerts', column: 'queued_at', retainDays: RAW_RETENTION_DAYS },
 ];

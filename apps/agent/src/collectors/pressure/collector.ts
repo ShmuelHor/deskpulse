@@ -159,13 +159,21 @@ export function createPressureCollector(options: PressureCollectorOptions): Coll
     kind: 'collector',
     name: PRESSURE_COLLECTOR_NAME,
     intervalMs: PRESSURE_INTERVAL_MS,
+    reset(): void {
+      previousScan = undefined;
+      lastSnapshotMs = undefined;
+    },
     collect(context): Promise<readonly Sample[]> {
       const at = now();
       const ts = at.toISOString();
       const load = readLoad(context);
       const samples: Sample[] = pressureSample(context, load, ts);
       const underLoad = isUnderLoad(load.pressure, load.memory);
-      if (isSnapshotDue(underLoad, at.getTime(), lastSnapshotMs)) {
+      if (previousScan === undefined) {
+        // A baseline only: rates against nothing would be lifetime averages, which include
+        // any tracking pause. The snapshot stays due, so the next tick sends it.
+        previousScan = scanProcesses(options.root);
+      } else if (isSnapshotDue(underLoad, at.getTime(), lastSnapshotMs)) {
         lastSnapshotMs = at.getTime();
         samples.push(...processSample(context, ts));
       }

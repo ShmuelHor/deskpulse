@@ -1,12 +1,16 @@
-import { FocusState } from '@deskpulse/shared/focus';
 import { z } from 'zod';
 
+import { SettingsUnavailableError } from '../../core/errors.js';
+import { createExclusions, withoutExcludedKnownApps } from '../../core/excluded-apps.js';
 import { withoutNeverMuted } from '../../core/never-muted.js';
 import { defineHandlers } from '../../core/route-handler.js';
-import { readSettingsOrDefaults } from '../../core/settings-store.js';
+import { readIngestSettingsIfReadable, readSettingsOrDefaults } from '../../core/settings-store.js';
 import {
   AlertQueueReply,
+  FocusStateReply,
+  FocusSummaryReply,
   FocusTransitionReply,
+  HeldAlertsReply,
   KnownAppListReply,
   KnownAppsResultReply,
   ProfileListReply,
@@ -18,7 +22,7 @@ const NoContent = z.undefined();
 
 /**
  * The focus domain, served by the focus service: sessions and their mute and
- * restore commands, profiles, the held-back queue and known apps. IDs are UUIDs, already
+ * restore commands, profiles, summaries, held alerts and known apps. IDs are UUIDs, already
  * validated, so they are safe as a path segment.
  *
  * The agent receives the commands in its next ingest reply, built from the
@@ -44,7 +48,23 @@ export const handlers = defineHandlers({
     return withoutNeverMuted(change, (await readSettingsOrDefaults(settings, log)).systemApps);
   },
   focusState: ({ services }) =>
-    services.call('focus', { method: 'GET', path: '/state', response: FocusState }),
+    services.call('focus', { method: 'GET', path: '/state', response: FocusStateReply }),
+  focusExtend: ({ services, body }) =>
+    services.call('focus', { method: 'POST', path: '/extend', body, response: FocusStateReply }),
+  focusLastSummary: ({ services }) =>
+    services.call('focus', {
+      method: 'GET',
+      path: '/summary',
+      response: FocusSummaryReply.nullable(),
+    }),
+  focusSummary: ({ services, params }) =>
+    services.call('focus', {
+      method: 'GET',
+      path: `/summary/${params.id}`,
+      response: FocusSummaryReply,
+    }),
+  focusHeld: ({ services }) =>
+    services.call('focus', { method: 'GET', path: '/held', response: HeldAlertsReply }),
   listProfiles: ({ services }) =>
     services.call('focus', { method: 'GET', path: '/profiles', response: ProfileListReply }),
   createProfile: ({ services, body }) =>
@@ -66,11 +86,24 @@ export const handlers = defineHandlers({
     services.call('focus', { method: 'GET', path: '/queue', response: AlertQueueReply }),
   listKnownApps: ({ services }) =>
     services.call('focus', { method: 'GET', path: '/known-apps', response: KnownAppListReply }),
-  reportKnownApps: ({ services, body }) =>
-    services.call('focus', {
+  /**
+   * Excluded apps never reach focus, and nothing does while tracking is paused. The agent
+   * retries while the settings are unreadable.
+   */
+  reportKnownApps: async ({ services, settings, log, body }) => {
+    const current = await readIngestSettingsIfReadable(settings, log);
+    if (current === undefined) {
+      throw new SettingsUnavailableError();
+    }
+    if (current.trackingPaused) {
+      return { added: 0 };
+    }
+    const exclusions = createExclusions(current.privacy.excludedApps);
+    return services.call('focus', {
       method: 'POST',
       path: '/known-apps',
-      body,
+      body: { items: withoutExcludedKnownApps(body.items, exclusions) },
       response: KnownAppsResultReply,
-    }),
+    });
+  },
 });

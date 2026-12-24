@@ -1,15 +1,27 @@
 import type { Alert } from '@deskpulse/shared/alerts';
 import type { AppId, ServiceName } from '@deskpulse/shared/common';
 import { FocusState, type MuteDirective, type Profile } from '@deskpulse/shared/focus';
-import { IngestResult } from '@deskpulse/shared/ingest';
+import { type IngestBatch, IngestResult, type TrackingState } from '@deskpulse/shared/ingest';
 import { appsFirstSeenAfterFirstSync } from '@deskpulse/shared/known-apps';
 import { LIMITS } from '@deskpulse/shared/limits';
 import type { Settings } from '@deskpulse/shared/settings';
 import type { FastifyBaseLogger } from 'fastify';
 
+import { SettingsUnavailableError } from '../../core/errors.js';
+import {
+  createExclusions,
+  withoutExcludedAlerts,
+  withoutExcludedSamples,
+} from '../../core/excluded-apps.js';
+import { withoutPausedAlerts, withoutPausedSamples } from '../../core/pauses.js';
 import type { RouteHandler } from '../../core/route-handler.js';
 import { orDegraded, type ServiceClient } from '../../core/service-client.js';
-import { readSettingsOrDefaults, type SettingsStore } from '../../core/settings-store.js';
+import {
+  DEFAULT_SETTINGS,
+  type IngestSettings,
+  readIngestSettingsIfReadable,
+  type SettingsStore,
+} from '../../core/settings-store.js';
 import {
   AlertingReply,
   type ClosedSession,
@@ -28,25 +40,31 @@ export type ThresholdsProvider = () => Promise<Settings['thresholds']>;
 /** The apps the user never wants muted (`Settings.systemApps`). */
 export type SystemAppsProvider = () => Promise<readonly AppId[]>;
 
+/** What the user keeps out of DeskPulse, now and in the past (SPEC §4.4). */
+export type PrivacyChoices = Pick<IngestSettings, 'trackingPaused' | 'privacy' | 'pauses'>;
+
 export interface IngestDeps {
+  /** `undefined` when the settings cannot be read, which is not the same as "nothing chosen". */
+  readonly privacy: () => Promise<PrivacyChoices | undefined>;
   readonly thresholds: ThresholdsProvider;
   readonly systemApps: SystemAppsProvider;
 }
 
 /**
- * The thresholds and system apps from `gateway.settings`, read once per batch
- * and only if used. Unreadable settings must not stop a batch from being
- * stored, so the defaults stand in and the failure is logged.
+ * What ingest reads from `gateway.settings`, once per batch. For the thresholds
+ * and system apps the defaults stand in when it cannot be read; the privacy
+ * choices have no safe default, so they come back as `undefined`.
  */
 export function settingsDeps(settings: SettingsStore, log: FastifyBaseLogger): IngestDeps {
-  let current: Promise<Settings> | undefined;
-  const read = (): Promise<Settings> => {
-    current ??= readSettingsOrDefaults(settings, log);
+  let current: Promise<IngestSettings | undefined> | undefined;
+  const read = (): Promise<IngestSettings | undefined> => {
+    current ??= readIngestSettingsIfReadable(settings, log);
     return current;
   };
   return {
-    thresholds: async () => (await read()).thresholds,
-    systemApps: async () => (await read()).systemApps,
+    privacy: read,
+    thresholds: async () => ((await read()) ?? DEFAULT_SETTINGS).thresholds,
+    systemApps: async () => ((await read()) ?? DEFAULT_SETTINGS).systemApps,
   };
 }
 
@@ -187,9 +205,50 @@ async function readMute(services: ServiceClient, deps: IngestDeps): Promise<Mute
 }
 
 /**
+ * What the reply says about the pause. `active` goes only to an empty batch,
+ * which only an agent that knows the field sends: an older one drops any reply
+ * that carries it. Unreadable settings say nothing, so they never resume.
+ */
+function trackingFor(
+  privacy: PrivacyChoices | undefined,
+  batch: IngestBatch,
+): TrackingState | undefined {
+  if (privacy === undefined) {
+    return undefined;
+  }
+  if (privacy.trackingPaused) {
+    return 'paused';
+  }
+  return batch.samples.length === 0 ? 'active' : undefined;
+}
+
+/**
+ * The samples the pauses let through: none while paused, and later none that was measured
+ * during a pause. Only their number is logged.
+ */
+function samplesToKeep(
+  privacy: PrivacyChoices | undefined,
+  batch: IngestBatch,
+  log: FastifyBaseLogger,
+): IngestBatch['samples'] {
+  if (privacy?.trackingPaused !== true) {
+    return withoutPausedSamples(batch.samples, privacy?.pauses ?? []);
+  }
+  if (batch.samples.length > 0) {
+    log.info({ discarded: batch.samples.length }, 'tracking is paused; samples discarded');
+  }
+  return [];
+}
+
+/**
  * `POST /v1/ingest` (SPEC §3): splits the batch across sessions, battery and
  * system; forwards closed sessions to reports; routes every alert
  * through focus; and answers with what to notify now and what to mute.
+ *
+ * The user's privacy choices are applied first (SPEC §4.4): no sample from a
+ * pause reaches a service, and nothing about an excluded app ever does. A
+ * batch with samples is refused while the settings cannot be read, so the
+ * agent keeps it.
  *
  * Every data owner (sessions, battery, system, reports) is idempotent
  * on a retried batch, so its failure fails the request with a 5xx and the
@@ -197,16 +256,26 @@ async function readMute(services: ServiceClient, deps: IngestDeps): Promise<Mute
  */
 export function createIngest(deps: IngestDeps): RouteHandler<'ingest'> {
   return async ({ services, body, log }) => {
-    const stored = await storeSamples(services, deps, body);
+    const privacy = await deps.privacy();
+    if (privacy === undefined && body.samples.length > 0) {
+      throw new SettingsUnavailableError();
+    }
+    const exclusions = createExclusions(privacy?.privacy.excludedApps ?? []);
+    const { samples, pids } = withoutExcludedSamples(samplesToKeep(privacy, body, log), exclusions);
+    const stored = await storeSamples(services, deps, { ...body, samples });
     await countClosed(services, stored.closed);
-    const decision = await decide(services, deps, stored.alerts);
+    const alerts = withoutPausedAlerts(stored.alerts, privacy?.pauses ?? []);
+    const decision = await decide(services, deps, withoutExcludedAlerts(alerts, exclusions, pids));
     const degraded: ServiceName[] = decision.degradedBy ? ['focus'] : [];
+    const state = trackingFor(privacy, body);
+    const tracking = state === undefined ? {} : { tracking: state };
     const reply = IngestResult.safeParse({
       accepted: stored.accepted,
       deliver: decision.deliver,
       queued: decision.queued,
       degraded,
       ...(decision.mute === undefined ? {} : { mute: decision.mute }),
+      ...tracking,
     });
     if (reply.success) {
       return reply.data;
@@ -218,10 +287,16 @@ export function createIngest(deps: IngestDeps): RouteHandler<'ingest'> {
       { paths: reply.error.issues.map((issue) => issue.path.map(String).join('.')) },
       'ingest reply broke its contract; answered with a degraded result',
     );
-    return { accepted: stored.accepted, deliver: [], queued: 0, degraded: ['focus'] };
+    return {
+      accepted: stored.accepted,
+      deliver: [],
+      queued: 0,
+      degraded: ['focus'],
+      ...tracking,
+    };
   };
 }
 
-/** `POST /v1/ingest` with the thresholds and system apps the user saved. */
+/** `POST /v1/ingest` with the choices, thresholds and system apps the user saved. */
 export const ingest: RouteHandler<'ingest'> = (context) =>
   createIngest(settingsDeps(context.settings, context.log))(context);

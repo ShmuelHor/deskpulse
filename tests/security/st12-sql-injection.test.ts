@@ -4,7 +4,9 @@ import { Writable } from 'node:stream';
 import { BatteryNow, HealthTrend, PowerByApp } from '@deskpulse/shared/battery';
 import {
   AlertQueue,
+  FocusChange,
   FocusState,
+  FocusSummary,
   KnownAppList,
   KnownAppsResult,
   Profile,
@@ -17,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { SampleResult as BatterySampleResult } from '../../services/battery/src/contracts.js';
 import { createBatteryService } from '../../services/battery/src/service.js';
-import { FocusTransition, RouteResult } from '../../services/focus/src/contracts.js';
+import { RouteResult } from '../../services/focus/src/contracts.js';
 import { createFocusService } from '../../services/focus/src/service.js';
 import { SessionBatchResult, TopAppList } from '../../services/reports/src/contracts.js';
 import { createReportsService } from '../../services/reports/src/service.js';
@@ -750,7 +752,7 @@ describe('ST12 SQL injection', () => {
       timeout: REQUEST_TIMEOUT_MS,
     }, async () => {
       // In focus, so every normal alert is queued and stored before it comes back.
-      FocusTransition.parse((await send('POST', '/start', { minutes: FOCUS_MINUTES })).json);
+      FocusChange.parse((await send('POST', '/start', { minutes: FOCUS_MINUTES })).json);
       for (const [index, payload] of PAYLOADS.entries()) {
         const queued = { ...alert, alertKey: `thermal:${index}`, params: { culprit: payload } };
         const result = RouteResult.parse((await send('POST', '/route', { alerts: [queued] })).json);
@@ -766,12 +768,13 @@ describe('ST12 SQL injection', () => {
         }
       }
       const queue = AlertQueue.parse((await send('GET', '/queue')).json).items;
-      const stopped = FocusTransition.parse((await send('POST', '/stop')).json);
+      await send('POST', '/stop');
+      const summary = FocusSummary.parse((await send('GET', '/summary')).json);
 
       expect(queue.map((item) => item.alert.params)).toEqual(
         PAYLOADS.map((payload) => ({ culprit: stored(payload) })),
       );
-      expect(stopped.summary?.alerts).toEqual(queue);
+      expect(summary.heldAlerts).toEqual(queue);
     });
 
     it('rejects injection in the focus start', {
@@ -786,6 +789,10 @@ describe('ST12 SQL injection', () => {
         for (const body of starts) {
           expect((await send('POST', '/start', body)).status).toBe(HTTP_BAD_REQUEST);
         }
+        const summary = await send('GET', `/summary/${encodeURIComponent(payload)}`);
+        expect(summary.status).toBe(HTTP_BAD_REQUEST);
+        const extended = await send('POST', '/extend', { minutes: payload });
+        expect(extended.status).toBe(HTTP_BAD_REQUEST);
       }
     });
 

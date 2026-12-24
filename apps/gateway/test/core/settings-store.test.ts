@@ -1,4 +1,4 @@
-import type { Settings } from '@deskpulse/shared/settings';
+import { DEFAULT_ALERT_SENSITIVITY, type Settings } from '@deskpulse/shared/settings';
 import { pino } from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -70,12 +70,65 @@ describe.skipIf(!available)('createSettingsStore', () => {
     expect(await settings.read()).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('keeps the alert sensitivity outside the value the previous gateway parses', async () => {
+    const settings = store();
+    const alertSensitivity = { ...DEFAULT_ALERT_SENSITIVITY, memory: 'low' as const };
+
+    expect(await settings.write({ ...CHANGED, alertSensitivity })).toEqual({
+      ...CHANGED,
+      alertSensitivity,
+    });
+    const row = await database?.pool.query(
+      "SELECT value ? 'alertSensitivity' AS in_value FROM settings",
+    );
+    expect(row?.rows).toEqual([{ in_value: false }]);
+
+    // An older web tab sends none, and nothing is lost.
+    expect(await settings.write(CHANGED)).toEqual({ ...CHANGED, alertSensitivity });
+    await settings.write({ ...DEFAULT_SETTINGS, alertSensitivity: DEFAULT_ALERT_SENSITIVITY });
+    expect((await settings.read()).alertSensitivity).toEqual(DEFAULT_ALERT_SENSITIVITY);
+    await database?.pool.query('UPDATE settings SET alert_sensitivity = NULL');
+  });
+
   it('refuses a value that does not match the schema, so nothing bad is stored', async () => {
     // @ts-expect-error an invalid theme, on purpose
     const attempt = store().write({ ...CHANGED, theme: 'neon' });
 
     await expect(attempt).rejects.toThrow();
     expect(await store().read()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('still reads what ingest needs when another part of the row is invalid', async () => {
+    const settings = store();
+    await settings.write(CHANGED);
+    await database?.pool.query(
+      `UPDATE settings SET value = value || '{"layouts":{"time":{"version":99}}}'::jsonb`,
+    );
+
+    await expect(settings.read()).rejects.toThrow();
+    expect(await settings.readIngestSettings()).toEqual({
+      trackingPaused: true,
+      privacy: CHANGED.privacy,
+      thresholds: CHANGED.thresholds,
+      systemApps: CHANGED.systemApps,
+      pauses: expect.any(Array),
+    });
+    await database?.pool.query(`UPDATE settings SET value = value - 'layouts'`);
+    await settings.write(DEFAULT_SETTINGS);
+  });
+
+  it('fails the ingest read when one of the settings ingest needs is invalid', async () => {
+    const settings = store();
+    await settings.write(CHANGED);
+    await database?.pool.query(
+      `UPDATE settings SET value = value || '{"trackingPaused":"yes"}'::jsonb`,
+    );
+
+    await expect(settings.readIngestSettings()).rejects.toThrow();
+    await database?.pool.query(
+      `UPDATE settings SET value = value || '{"trackingPaused":false}'::jsonb`,
+    );
+    await settings.write(DEFAULT_SETTINGS);
   });
 
   it('has no layout for a page until one is saved', async () => {

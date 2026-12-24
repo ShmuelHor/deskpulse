@@ -153,6 +153,7 @@ describe('sender during a gateway outage', () => {
       }),
       agentVersion: '0.0.0',
       logger,
+      tracking: { paused: false },
       replyHandlers: [counter],
     });
   });

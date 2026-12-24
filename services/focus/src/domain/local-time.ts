@@ -6,11 +6,12 @@
  */
 
 import { TZDate, tz, tzOffset } from '@date-fns/tz';
-import { addDays, format, parseISO } from 'date-fns';
+import { addDays, format, getDay, parseISO, subDays } from 'date-fns';
 
 const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_HOUR = 60;
 const MS_PER_DAY = 86_400_000;
+const DAYS_PER_WEEK = 7;
 const ISO_DATE = 'yyyy-MM-dd';
 
 /** Calendar dates carry no zone; reading them as UTC keeps their arithmetic clear of DST. */
@@ -70,4 +71,12 @@ export function nextOccurrence(clock: string, nowMs: number, zone: string): numb
   }
   const tomorrow = format(addDays(parseISO(today, { in: calendar }), 1), ISO_DATE);
   return instantOf(tomorrow, clock, zone);
+}
+
+/** The week, Sunday to Sunday in the zone, that holds `tsMs`. `toMs` is exclusive. */
+export function weekOf(tsMs: number, zone: string): { fromMs: number; toMs: number } {
+  const today = parseISO(localDateOf(tsMs, zone), { in: calendar });
+  const sunday = subDays(today, getDay(today));
+  const midnight = (date: Date): number => instantOf(format(date, ISO_DATE), '00:00', zone);
+  return { fromMs: midnight(sunday), toMs: midnight(addDays(sunday, DAYS_PER_WEEK)) };
 }

@@ -10,6 +10,8 @@ import type { ReplyHandler } from './reply-handlers.js';
 export interface SendAttemptDeps {
   readonly buffer: Pick<SampleBuffer, 'read' | 'ack'>;
   readonly client: IngestClient;
+  /** While paused the batch goes out empty, to hear when to resume (SPEC §4.4). */
+  readonly tracking: { readonly paused: boolean };
   readonly agentVersion: string;
   readonly logger: Pick<AgentLogger, 'debug' | 'info' | 'warn' | 'error'>;
   readonly replyHandlers: readonly ReplyHandler[];
@@ -91,24 +93,15 @@ async function onAccepted(
 }
 
 /**
- * One send: the oldest buffered samples to `POST /v1/ingest`. The buffer is
- * acked only after a 2xx (SPEC §4.3); on anything else the samples stay and
- * the result tells the sender when to try again.
+ * Posts one batch and reads the answer. `onTaken` runs only for a 2xx, which
+ * alone means the gateway has the samples.
  */
-export async function sendAttempt(
+async function postBatch(
   deps: SendAttemptDeps,
-  limit: number,
-  requestId?: string,
+  samples: IngestBatch['samples'],
+  requestId: string | undefined,
+  onTaken: (body: unknown) => Promise<AttemptResult>,
 ): Promise<AttemptResult> {
-  const { batch, more } = await readFittingBatch(deps, limit);
-  if (batch.samples.length === 0) {
-    // Drops files that held only invalid lines or nothing at all.
-    await deps.buffer.ack(batch);
-    return { kind: 'empty' };
-  }
-  const samples = [...batch.samples];
-  deps.logger.info({ batch: samples.length }, 'send cycle started');
-
   let reply: Awaited<ReturnType<IngestClient['post']>>;
   try {
     reply = await deps.client.post({ agentVersion: deps.agentVersion, samples }, requestId);
@@ -123,7 +116,7 @@ export async function sendAttempt(
   const status = classifyIngestStatus(reply.status, reply.retryAfter);
   switch (status.kind) {
     case 'accepted':
-      return onAccepted(deps, batch, more, reply.body);
+      return onTaken(reply.body);
     case 'too-large':
       deps.logger.warn({ samples: samples.length }, 'gateway refused the batch size');
       return { kind: 'too-large', samples: samples.length };
@@ -140,4 +133,31 @@ export async function sendAttempt(
       );
       return { kind: 'failed' };
   }
+}
+
+/**
+ * One send: the oldest buffered samples to `POST /v1/ingest`, or none while
+ * paused. The buffer is acked only after a 2xx (SPEC §4.3); on anything else
+ * the samples stay and the result tells the sender when to try again.
+ */
+export async function sendAttempt(
+  deps: SendAttemptDeps,
+  limit: number,
+  requestId?: string,
+): Promise<AttemptResult> {
+  if (deps.tracking.paused) {
+    return postBatch(deps, [], requestId, async (body) => {
+      await dispatchReply(deps, body);
+      return { kind: 'empty' };
+    });
+  }
+  const { batch, more } = await readFittingBatch(deps, limit);
+  if (batch.samples.length === 0) {
+    // Drops files that held only invalid lines or nothing at all.
+    await deps.buffer.ack(batch);
+    return { kind: 'empty' };
+  }
+  const samples = [...batch.samples];
+  deps.logger.info({ batch: samples.length }, 'send cycle started');
+  return postBatch(deps, samples, requestId, (body) => onAccepted(deps, batch, more, body));
 }

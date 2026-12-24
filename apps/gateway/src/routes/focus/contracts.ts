@@ -1,6 +1,9 @@
 import {
   AlertQueue,
   FocusChange,
+  FocusState,
+  FocusSummary,
+  HeldAlerts,
   KnownAppList,
   KnownAppsResult,
   Profile,
@@ -14,16 +17,25 @@ import { z } from 'zod';
  * fails the call.
  */
 
-/**
- * `focus POST /start` and `POST /stop` reply: the public `FocusChange`, plus
- * the summary of the session the change closed, which the gateway does not
- * forward (no public contract carries it yet).
- */
-export const FocusTransitionReply = z.object(FocusChange.shape);
+const [inactive, active] = FocusState.options;
+
+/** `focus GET /state` and `POST /extend` reply. */
+export const FocusStateReply = z.discriminatedUnion('active', [
+  z.object(inactive.shape),
+  z.object(active.shape),
+]);
+
+/** `focus POST /start` and `POST /stop` reply. */
+export const FocusTransitionReply = z.object({
+  state: FocusStateReply,
+  commands: FocusChange.shape.commands,
+});
 export type FocusTransitionReply = z.infer<typeof FocusTransitionReply>;
 
 export const ProfileReply = z.object(Profile.shape);
 export const ProfileListReply = z.object(ProfileList.shape);
+export const FocusSummaryReply = z.object(FocusSummary.shape);
+export const HeldAlertsReply = z.object(HeldAlerts.shape);
 export const AlertQueueReply = z.object(AlertQueue.shape);
 export const KnownAppListReply = z.object(KnownAppList.shape);
 export const KnownAppsResultReply = z.object(KnownAppsResult.shape);

@@ -16,6 +16,7 @@ import { createSettingsStore, DEFAULT_SETTINGS } from '../../src/core/settings-s
 
 const STARTUP_TIMEOUT_MS = 240_000;
 const PAUSE_MIGRATION = '1762588800003_add-tracking-paused-setting.sql';
+const SENSITIVITY_MIGRATION = '1762588800005_add-alert-sensitivity.sql';
 const EARLIER_MIGRATIONS = [
   '1762588800000_create-settings.sql',
   '1762588800001_drop-store-titles-setting.sql',
@@ -151,6 +152,38 @@ describe.skipIf(!available)('gateway migration for the palette', () => {
       );
 
       expect((await createSettingsStore(pool).read()).palette).toBe('navy');
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('adds the alert sensitivity to a saved row without changing what it reads', async () => {
+    if (postgres === undefined) {
+      throw new Error('The database did not start');
+    }
+    const pool = createPool(
+      {
+        host: postgres.host,
+        port: postgres.port,
+        database: 'postgres',
+        user: 'gateway',
+        schema: 'gateway',
+        password: postgres.passwords.gateway,
+      },
+      'gateway-migration-test-4',
+    );
+    try {
+      const file = await readFile(join(MIGRATIONS_DIR, SENSITIVITY_MIGRATION), 'utf8');
+      const [up = '', down = ''] = file.split('-- Down Migration');
+      const store = createSettingsStore(pool);
+      await pool.query(down);
+      const { rows } = await pool.query('SELECT value FROM settings');
+
+      await pool.query(up);
+      await pool.query(up);
+
+      expect(await store.read()).not.toHaveProperty('alertSensitivity');
+      expect((await pool.query('SELECT value FROM settings')).rows).toEqual(rows);
     } finally {
       await pool.end();
     }

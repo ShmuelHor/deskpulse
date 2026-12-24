@@ -1,9 +1,14 @@
 import type { Alert } from '@deskpulse/shared/alerts';
-import type { Profile } from '@deskpulse/shared/focus';
+import { FocusChange, type Profile } from '@deskpulse/shared/focus';
+import { LIMITS } from '@deskpulse/shared/limits';
 import { describe, expect, it } from 'vitest';
 
-import { FocusTransition } from '../../src/contracts.js';
-import { readFocusState, startFocus, stopFocus } from '../../src/use-cases/focus-sessions.js';
+import {
+  extendFocus,
+  readFocusState,
+  startFocus,
+  stopFocus,
+} from '../../src/use-cases/focus-sessions.js';
 import { reportKnownApps } from '../../src/use-cases/known-apps.js';
 import { routeIncoming } from '../../src/use-cases/route-alerts.js';
 import { createMemoryStore } from '../memory-store.js';
@@ -66,15 +71,15 @@ describe('startFocus', () => {
 
     const change = await startFocus(store, { minutes: FOCUS_MINUTES }, NOW, ZONE);
 
-    expect(FocusTransition.parse(change)).toEqual({
+    expect(FocusChange.parse(change)).toEqual({
       state: {
         active: true,
+        sessionId: expect.any(String),
         profileId: deepWork.id,
         startedAt: NOW.toISOString(),
         endsAt: later(FOCUS_MINUTES).toISOString(),
       },
       commands: { mute: ['org.telegram.desktop', 'slack'], restore: [] },
-      summary: null,
     });
   });
 
@@ -110,7 +115,10 @@ describe('startFocus', () => {
       restore: ['org.telegram.desktop'],
     });
     expect(change.state).toMatchObject({ profileId: calls.id, endsAt: '2026-11-08T11:00:00.000Z' });
-    expect(change.summary?.endedAt).toBe(later(1).toISOString());
+    expect(store.state().sessions[0]).toMatchObject({
+      endedAtMs: later(1).getTime(),
+      endReason: 'replaced',
+    });
     expect(store.state().sessions.filter((s) => s.endedAtMs === null)).toHaveLength(1);
   });
 
@@ -130,24 +138,19 @@ describe('startFocus', () => {
 });
 
 describe('stopFocus', () => {
-  it('restores everything the session muted and hands over the queued alerts', async () => {
+  it('restores everything the session muted and keeps its held alerts', async () => {
     const store = givenStore();
     await startFocus(store, { minutes: FOCUS_MINUTES }, NOW, ZONE);
     await routeIncoming(store, { alerts: [importantAlert] }, later(QUEUED_AT_MINUTE));
 
     const change = await stopFocus(store, later(STOPPED_AT_MINUTE));
 
-    expect(FocusTransition.parse(change)).toEqual({
+    expect(FocusChange.parse(change)).toEqual({
       state: { active: false },
       commands: { mute: [], restore: ['org.telegram.desktop', 'slack'] },
-      summary: {
-        profileId: deepWork.id,
-        startedAt: NOW.toISOString(),
-        endedAt: later(STOPPED_AT_MINUTE).toISOString(),
-        alerts: [{ alert: importantAlert, queuedAt: later(QUEUED_AT_MINUTE).toISOString() }],
-      },
     });
-    expect(store.state().queue).toEqual([]);
+    expect(store.state().sessions[0]).toMatchObject({ endReason: 'stopped', heldTotal: 1 });
+    expect(store.state().held).toHaveLength(1);
     expect(await readFocusState(store, later(STOPPED_AT_MINUTE))).toEqual({ active: false });
   });
 
@@ -157,7 +160,6 @@ describe('stopFocus', () => {
     expect(change).toEqual({
       state: { active: false },
       commands: { mute: [], restore: [] },
-      summary: null,
     });
   });
 });
@@ -169,5 +171,57 @@ describe('readFocusState', () => {
 
     expect(await readFocusState(store, later(FOCUS_MINUTES - 1))).toMatchObject({ active: true });
     expect(await readFocusState(store, later(FOCUS_MINUTES))).toEqual({ active: false });
+  });
+});
+
+describe('extendFocus', () => {
+  const clock = (minutes: number) => (): Date => later(minutes);
+
+  it('moves the end of the running session and keeps what it muted', async () => {
+    const store = givenStore();
+    await startFocus(store, { minutes: FOCUS_MINUTES }, NOW, ZONE);
+
+    const state = await extendFocus(store, FOCUS_MINUTES, clock(1));
+
+    expect(state).toMatchObject({ active: true, endsAt: later(2 * FOCUS_MINUTES).toISOString() });
+    expect(await readFocusState(store, later(FOCUS_MINUTES))).toMatchObject({ active: true });
+    expect(store.state().sessions[0]?.mutedApps).toEqual(['org.telegram.desktop', 'slack']);
+  });
+
+  it('changes nothing with no session, or one whose end has come', async () => {
+    const store = givenStore();
+    expect(await extendFocus(store, 1, clock(0))).toEqual({ active: false });
+    await startFocus(store, { minutes: FOCUS_MINUTES }, NOW, ZONE);
+    const before = store.state();
+
+    expect(await extendFocus(store, 1, clock(FOCUS_MINUTES))).toEqual({ active: false });
+    expect(store.state()).toEqual(before);
+  });
+
+  it('allows exactly a day from the start, and refuses a minute more whole', async () => {
+    const store = givenStore();
+    const half = LIMITS.focusSessionMinutes / 2;
+    await startFocus(store, { minutes: half }, NOW, ZONE);
+    await extendFocus(store, half, clock(1));
+    const before = store.state();
+
+    await expect(extendFocus(store, 1, clock(2))).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    expect(before.sessions[0]?.endsAtMs).toBe(later(LIMITS.focusSessionMinutes).getTime());
+    expect(store.state()).toEqual(before);
+  });
+
+  it('refuses an `until` that a clock change takes past a day, leaving the session open', async () => {
+    const store = givenStore();
+    // 00:30 in Jerusalem the night DST ends; the next 00:15 is 24 h 45 min later.
+    const now = new Date('2026-10-24T21:30:00.000Z');
+    await startFocus(store, { minutes: FOCUS_MINUTES }, now, ZONE);
+    const before = store.state();
+
+    await expect(startFocus(store, { until: '00:15' }, now, ZONE)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+
+    expect(store.state()).toEqual(before);
   });
 });

@@ -1,8 +1,16 @@
 import { defineRoute, type Route } from '@deskpulse/service-kit/route';
-import { FocusStart, FocusState } from '@deskpulse/shared/focus';
+import { IdParams } from '@deskpulse/shared/common';
+import {
+  FocusChange,
+  FocusExtend,
+  FocusStart,
+  FocusState,
+  FocusSummary,
+  HeldAlerts,
+} from '@deskpulse/shared/focus';
 
-import { FocusTransition } from '../contracts.js';
-import { readFocusState, startFocus, stopFocus } from '../use-cases/focus-sessions.js';
+import { extendFocus, readFocusState, startFocus, stopFocus } from '../use-cases/focus-sessions.js';
+import { readHeld, readLastSummary, readSummary } from '../use-cases/focus-summaries.js';
 import type { RouteDeps } from './route-deps.js';
 
 export function focusRoutes({ store, now, timeZone }: RouteDeps): Route[] {
@@ -16,14 +24,38 @@ export function focusRoutes({ store, now, timeZone }: RouteDeps): Route[] {
     defineRoute({
       method: 'POST',
       url: '/start',
-      schema: { body: FocusStart, response: FocusTransition },
+      schema: { body: FocusStart, response: FocusChange },
       handler: ({ body }) => startFocus(store, body, now(), timeZone),
     }),
     defineRoute({
       method: 'POST',
       url: '/stop',
-      schema: { response: FocusTransition },
+      schema: { response: FocusChange },
       handler: () => stopFocus(store, now()),
+    }),
+    defineRoute({
+      method: 'POST',
+      url: '/extend',
+      schema: { body: FocusExtend, response: FocusState },
+      handler: ({ body }) => extendFocus(store, body.minutes, now),
+    }),
+    defineRoute({
+      method: 'GET',
+      url: '/summary',
+      schema: { response: FocusSummary.nullable() },
+      handler: () => readLastSummary(store, now(), timeZone),
+    }),
+    defineRoute({
+      method: 'GET',
+      url: '/summary/:id',
+      schema: { params: IdParams, response: FocusSummary },
+      handler: ({ params }) => readSummary(store, params.id, now(), timeZone),
+    }),
+    defineRoute({
+      method: 'GET',
+      url: '/held',
+      schema: { response: HeldAlerts },
+      handler: async () => ({ items: await readHeld(store, now()) }),
     }),
   ];
 }

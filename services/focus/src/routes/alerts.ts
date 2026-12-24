@@ -2,7 +2,8 @@ import { defineRoute, type Route } from '@deskpulse/service-kit/route';
 import { AlertQueue } from '@deskpulse/shared/focus';
 
 import { RouteRequest, RouteResult } from '../contracts.js';
-import { listQueue, routeIncoming } from '../use-cases/route-alerts.js';
+import { listQueue } from '../use-cases/focus-summaries.js';
+import { routeIncoming } from '../use-cases/route-alerts.js';
 import type { RouteDeps } from './route-deps.js';
 
 export function alertRoutes({ store, now }: RouteDeps): Route[] {
