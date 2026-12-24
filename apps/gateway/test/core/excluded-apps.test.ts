@@ -54,6 +54,16 @@ describe('createExclusions', () => {
     ['brave-browser', 'brave'],
     ['signal-desktop', 'Signal'],
     ['org-gnome-nautilus', 'nautilus'],
+    ['us.zoom.Zoom', 'zoom'],
+    ['zoom', 'us.zoom.Zoom'],
+    ['md.obsidian.Obsidian', 'obsidian'],
+    ['network.loki.Session', 'session'],
+    ['im.riot.Riot', 'riot'],
+    ['tv.plex.PlexDesktop', 'plexdesktop'],
+    ['ch.protonmail.protonmail-bridge', 'protonmail-bridge'],
+    ['firefox.desktop', 'firefox'],
+    ['us.zoom.Zoom.desktop', 'zoom'],
+    ['code.desktop', 'Code'],
   ])('excludes %s when it is seen as %s', (excluded, seen) => {
     expect(createExclusions([excluded]).matches(seen)).toBe(true);
   });
