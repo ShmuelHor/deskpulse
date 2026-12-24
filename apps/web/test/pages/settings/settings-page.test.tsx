@@ -19,6 +19,8 @@ import { renderWithTheme } from '../../support/render-with-theme.js';
 /** The app's query client retries a failed read once, after a backoff. */
 const RETRY_TIMEOUT_MS = 5000;
 const ERROR_TEST_TIMEOUT_MS = 10_000;
+/** Finding controls by role is slow in happy-dom, and slower when every test file runs. */
+const PAGE_TEST_TIMEOUT_MS = 20_000;
 const HOSTILE_NAME = '<img src=x onerror=alert(1)>';
 
 const SAVED: Settings = { ...settingsFixture, language: 'en', theme: 'light' };
@@ -89,7 +91,7 @@ const neverMuted = (): HTMLElement =>
 
 afterEach(cleanup);
 
-describe('Settings page', () => {
+describe('Settings page', { timeout: PAGE_TEST_TIMEOUT_MS }, () => {
   it('shows a skeleton, not default values, while the settings load', () => {
     renderPage({ request: () => new Promise(() => undefined) } as unknown as GatewayClient);
 
@@ -194,7 +196,9 @@ describe('Settings page', () => {
 
     await user.click(screen.getByRole('button', { name: 'Hebrew' }));
     await waitFor(() => expect(i18n.resolvedLanguage).toBe('he'));
-    await user.click(await screen.findByRole('button', { name: 'ביטול השינוי' }));
+    await user.click(
+      await screen.findByRole('button', { name: i18n.t('settings:unsaved.discard') }),
+    );
 
     await waitFor(() => expect(i18n.resolvedLanguage).toBe('en'));
     expect(gateway.writes).toEqual([]);
