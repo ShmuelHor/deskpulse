@@ -87,15 +87,7 @@ export function toPgText(value: string | null): string | null {
 
 /** The element types an array parameter may be cast to: a fixed list, so no cast is built from input. */
 export type PgElementType =
-  | 'bigint'
-  | 'boolean'
-  | 'date'
-  | 'float8'
-  | 'integer'
-  | 'jsonb'
-  | 'text'
-  | 'timestamptz'
-  | 'uuid';
+  'bigint' | 'boolean' | 'date' | 'float8' | 'integer' | 'jsonb' | 'text' | 'timestamptz' | 'uuid';
 
 /** One array bind parameter with an explicit cast, such as `$1::uuid[]`. */
 export function pgArray<T>(type: PgElementType, values: readonly T[]): RawBuilder<T[]> {

@@ -7,6 +7,7 @@ description: Add or change an API endpoint in DeskPulse (shared Zod contract →
 # New endpoint
 
 Two different patterns. Do not mix them:
+
 - **Service** (`services/<svc>`): `defineRoute` from `@deskpulse/service-kit/route` in `src/routes/`,
   e.g. `services/sessions/src/routes/apps.ts`.
 - **Gateway** (`apps/gateway`): `defineHandlers` in `src/routes/<domain>/index.ts`, e.g.
