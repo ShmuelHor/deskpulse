@@ -4,8 +4,11 @@ import { AppIdParams, DateQuery, IdParams, TimeRangeQuery } from './common.js';
 import {
   AlertQueue,
   FocusChange,
+  FocusExtend,
   FocusStart,
   FocusState,
+  FocusSummary,
+  HeldAlerts,
   KnownAppList,
   KnownAppsReport,
   KnownAppsResult,
@@ -159,6 +162,14 @@ export const routes = {
     status: 200,
     response: FocusChange,
   },
+  focusExtend: {
+    method: 'POST',
+    path: '/v1/focus/extend',
+    auth: 'session',
+    status: 200,
+    body: FocusExtend,
+    response: FocusState,
+  },
   focusState: {
     method: 'GET',
     path: '/v1/focus/state',
@@ -198,6 +209,30 @@ export const routes = {
     params: IdParams,
     response: null,
   },
+  focusLastSummary: {
+    method: 'GET',
+    path: '/v1/focus/summary',
+    auth: 'session',
+    status: 200,
+    /** `null` until a session has finished. */
+    response: FocusSummary.nullable(),
+  },
+  focusSummary: {
+    method: 'GET',
+    path: '/v1/focus/summary/:id',
+    auth: 'session',
+    status: 200,
+    params: IdParams,
+    response: FocusSummary,
+  },
+  focusHeld: {
+    method: 'GET',
+    path: '/v1/focus/held',
+    auth: 'session',
+    status: 200,
+    response: HeldAlerts,
+  },
+  /** @deprecated Replaced by `focusHeld`; removed once the web reads that. */
   focusQueue: {
     method: 'GET',
     path: '/v1/focus/queue',

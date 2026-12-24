@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { QueuedAlert } from './alerts.js';
-import { AppId, ClockTime, EntityId, Label, Timestamp } from './common.js';
+import { AppId, ClockTime, EntityId, Label, Seconds, Timestamp } from './common.js';
 import { LIMITS } from './limits.js';
 
 const AppIdList = z.array(AppId).max(LIMITS.listSize);
@@ -24,6 +24,11 @@ export const FocusState = z.discriminatedUnion('active', [
   z.strictObject({ active: z.literal(false) }),
   z.strictObject({
     active: z.literal(true),
+    /**
+     * The running session, the key of its summary once it ends. Optional so a
+     * reply from a focus service that predates it still parses during an upgrade.
+     */
+    sessionId: EntityId.optional(),
     profileId: EntityId,
     startedAt: Timestamp,
     endsAt: Timestamp,
@@ -40,6 +45,15 @@ export const FocusStart = z.union([
   z.strictObject({ profileId: EntityId.optional(), until: ClockTime }),
 ]);
 export type FocusStart = z.infer<typeof FocusStart>;
+
+/**
+ * `POST /v1/focus/extend`: moves the running session's end `minutes` later. The
+ * reply is the `FocusState`; with nothing running it changes nothing.
+ */
+export const FocusExtend = z.strictObject({
+  minutes: z.int().min(1).max(LIMITS.focusMinutes),
+});
+export type FocusExtend = z.infer<typeof FocusExtend>;
 
 /** What the agent must do to its GNOME settings (SPEC §3 focus start/stop flow). */
 export const MuteCommands = z.strictObject({
@@ -63,8 +77,39 @@ export type MuteDirective = z.infer<typeof MuteDirective>;
 export const FocusChange = z.strictObject({ state: FocusState, commands: MuteCommands });
 export type FocusChange = z.infer<typeof FocusChange>;
 
-export const AlertQueue = z.strictObject({ items: z.array(QueuedAlert).max(LIMITS.listSize) });
-export type AlertQueue = z.infer<typeof AlertQueue>;
+const HeldAlertItems = z.array(QueuedAlert).max(LIMITS.listSize);
+
+/** `GET /v1/focus/held`: what the running session holds back, oldest first. */
+export const HeldAlerts = z.strictObject({ items: HeldAlertItems });
+export type HeldAlerts = z.infer<typeof HeldAlerts>;
+
+/** @deprecated The reply of `GET /v1/focus/queue`; use {@link HeldAlerts}. */
+export const AlertQueue = HeldAlerts;
+export type AlertQueue = HeldAlerts;
+
+/**
+ * Why a session ended: it reached its end time, the user stopped it, or another
+ * session was started over it.
+ */
+export const FocusEndReason = z.enum(['completed', 'stopped', 'replaced']);
+export type FocusEndReason = z.infer<typeof FocusEndReason>;
+
+/** A finished focus session: `GET /v1/focus/summary/:id`. */
+export const FocusSummary = z.strictObject({
+  sessionId: EntityId,
+  /** `null` once the profile was deleted. */
+  profileId: EntityId.nullable(),
+  startedAt: Timestamp,
+  /** When it really ended, which an early stop puts before the planned end. */
+  endedAt: Timestamp,
+  durationSeconds: Seconds,
+  endReason: FocusEndReason,
+  /** What it held back, oldest first. Empty when nothing was held or nothing is kept any more. */
+  heldAlerts: HeldAlertItems,
+  /** No session that ended in the same week (from Sunday, local time) ran longer. */
+  longestThisWeek: z.boolean(),
+});
+export type FocusSummary = z.infer<typeof FocusSummary>;
 
 export const KnownAppSource = z.enum(['desktop', 'gsettings']);
 export type KnownAppSource = z.infer<typeof KnownAppSource>;
