@@ -2,6 +2,7 @@ import type { KnownApp } from '@deskpulse/shared/focus';
 import Alert from '@mui/material/Alert';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '../../components/button.js';
@@ -23,8 +24,6 @@ interface AppListSectionProps {
   readonly hint: string;
   readonly known: KnownAppsRead;
   readonly selected: readonly string[];
-  /** The saved list: an app taken off it stays a choice, even if it is not a known one. */
-  readonly saved: readonly string[];
   /** Known apps left out of the choices, such as the ones that are never muted anyway. */
   readonly hidden?: (appId: string) => boolean;
   readonly onToggle: (appId: string, on: boolean) => void;
@@ -36,14 +35,20 @@ export function AppListSection({
   hint,
   known,
   selected,
-  saved,
   hidden = (): boolean => false,
   onToggle,
 }: AppListSectionProps): React.JSX.Element {
   const { t, i18n } = useTranslation('settings');
+  // Every app that was on the list while the page is open stays a choice, so an app taken
+  // off by mistake can be put back, and the focused row does not vanish.
+  const [listed, setListed] = useState(selected);
+  const added = selected.filter((appId) => !listed.includes(appId));
+  if (added.length > 0) {
+    setListed([...listed, ...added]);
+  }
   const apps = appChoices(
-    (known.apps ?? []).filter((app) => !hidden(app.appId)),
-    [...saved, ...selected],
+    (known.apps ?? []).filter((app) => !hidden(app.appId) || listed.includes(app.appId)),
+    listed,
     i18n.language,
   );
   return (

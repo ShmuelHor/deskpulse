@@ -1,6 +1,7 @@
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import { memo } from 'react';
 
 import { NameText } from '../performance/name-text.js';
 
@@ -20,6 +21,27 @@ interface AppPickerProps {
 
 const COLUMN_MIN_PX = 200;
 
+type AppRowProps = AppChoice & {
+  readonly checked: boolean;
+  readonly onToggle: AppPickerProps['onToggle'];
+};
+
+/** Memoized: the list may hold many apps, and one toggle changes one row. */
+const AppRow = memo(function AppRow({
+  appId,
+  name,
+  checked,
+  onToggle,
+}: AppRowProps): React.JSX.Element {
+  return (
+    <FormControlLabel
+      sx={{ marginInline: 0, minWidth: 0, '& .MuiFormControlLabel-label': { minWidth: 0 } }}
+      label={<NameText name={name} />}
+      control={<Checkbox checked={checked} onChange={(_event, on): void => onToggle(appId, on)} />}
+    />
+  );
+});
+
 /** A checkbox per app, in as many columns as fit. */
 export function AppPicker({ label, apps, selected, onToggle }: AppPickerProps): React.JSX.Element {
   return (
@@ -33,16 +55,12 @@ export function AppPicker({ label, apps, selected, onToggle }: AppPickerProps): 
       }}
     >
       {apps.map(({ appId, name }) => (
-        <FormControlLabel
+        <AppRow
           key={appId}
-          sx={{ marginInline: 0, minWidth: 0, '& .MuiFormControlLabel-label': { minWidth: 0 } }}
-          label={<NameText name={name} />}
-          control={
-            <Checkbox
-              checked={selected.includes(appId)}
-              onChange={(_event, on): void => onToggle(appId, on)}
-            />
-          }
+          appId={appId}
+          name={name}
+          checked={selected.includes(appId)}
+          onToggle={onToggle}
         />
       ))}
     </Box>

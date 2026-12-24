@@ -22,6 +22,8 @@ const ERROR_TEST_TIMEOUT_MS = 10_000;
 /** Finding controls by role is slow in happy-dom, and slower when every test file runs. */
 const PAGE_TEST_TIMEOUT_MS = 20_000;
 const HOSTILE_NAME = '<img src=x onerror=alert(1)>';
+/** How often the repeated-choice test flips the switch. */
+const CLICKS = 3;
 
 const SAVED: Settings = { ...settingsFixture, language: 'en', theme: 'light' };
 
@@ -40,6 +42,9 @@ interface Gateway {
   stored: Settings;
   readonly writes: Settings[];
   failing: Set<string>;
+  /** While on, a write stays open until the test settles it. */
+  holding: boolean;
+  readonly held: { resolve: () => void; reject: () => void }[];
 }
 
 function fakeGateway(): Gateway {
@@ -47,6 +52,8 @@ function fakeGateway(): Gateway {
     stored: structuredClone(SAVED),
     writes: [],
     failing: new Set(),
+    holding: false,
+    held: [],
     client: {
       request: vi.fn(async (name: string, input?: { body?: Settings }) => {
         if (gateway.failing.has(name)) {
@@ -56,6 +63,11 @@ function fakeGateway(): Gateway {
           return structuredClone(KNOWN_APPS);
         }
         if (name === 'updateSettings' && input?.body !== undefined) {
+          if (gateway.holding) {
+            await new Promise<void>((resolve, reject) =>
+              gateway.held.push({ resolve, reject: () => reject(new Error('down')) }),
+            );
+          }
           gateway.writes.push(input.body);
           gateway.stored = input.body;
         }
@@ -67,20 +79,28 @@ function fakeGateway(): Gateway {
 }
 
 function renderPage(client: GatewayClient): {
+  /** Closes the page and keeps the rest of the app, as navigating away does. */
+  leave: () => void;
   notifier: ReturnType<typeof fakeNotifier>;
   i18n: ReturnType<typeof createI18n>;
 } {
   const notifier = fakeNotifier();
   const i18n = createI18n(bundledResources, document.createElement('html'));
   void i18n.changeLanguage('en');
-  renderWithTheme(
+  const queryClient = createQueryClient(notifier);
+  const app = (page: React.ReactNode): React.JSX.Element => (
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={createQueryClient(notifier)}>
-        <SettingsPage client={client} />
-      </QueryClientProvider>
-    </I18nextProvider>,
+      <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
+    </I18nextProvider>
   );
-  return { notifier, i18n };
+  const { rerender } = renderWithTheme(app(<SettingsPage client={client} />));
+  return { notifier, i18n, leave: () => rerender(app(null)) };
+}
+
+/** Waits for the nth write to be open, then lets it succeed or fail. */
+async function settle(gateway: Gateway, nth: number, outcome: 'resolve' | 'reject'): Promise<void> {
+  await waitFor(() => expect(gateway.held).toHaveLength(nth));
+  gateway.held[nth - 1]?.[outcome]();
 }
 
 const pauseSwitch = (): Promise<HTMLElement> =>
@@ -252,5 +272,145 @@ describe('Settings page', { timeout: PAGE_TEST_TIMEOUT_MS }, () => {
     await screen.findAllByRole('checkbox', { name: HOSTILE_NAME });
 
     expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('does not resend a confirmed resume over a pause made elsewhere meanwhile', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    gateway.stored = { ...SAVED, trackingPaused: true };
+    renderPage(gateway.client);
+    const pause = await pauseSwitch();
+    gateway.holding = true;
+
+    await user.click(pause);
+    await waitFor(() => expect(gateway.held).toHaveLength(1));
+    await user.click(screen.getByRole('radio', { name: 'Ocean' }));
+    gateway.holding = false;
+    const pausedElsewhere = vi.mocked(gateway.client.request);
+    const answer = pausedElsewhere.getMockImplementation();
+    pausedElsewhere.mockImplementationOnce(async (...args) => {
+      gateway.stored = { ...gateway.stored, trackingPaused: true };
+      return answer?.(...args) as never;
+    });
+    await settle(gateway, 1, 'resolve');
+
+    await waitFor(() => expect(gateway.writes).toHaveLength(2));
+    expect(gateway.writes[1]).toEqual({ ...SAVED, trackingPaused: true, palette: 'ocean' });
+  });
+
+  it('writes nothing more once a repeated choice is confirmed, and stays paused', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    const { notifier } = renderPage(gateway.client);
+    const pause = await pauseSwitch();
+    gateway.holding = true;
+
+    await user.click(pause);
+    await waitFor(() => expect(gateway.held).toHaveLength(1));
+    await user.click(pause);
+    await user.click(pause);
+    await settle(gateway, 1, 'resolve');
+
+    await waitFor(() => expect(notifier.success).toHaveBeenCalledTimes(CLICKS));
+    expect(gateway.held).toHaveLength(1);
+    expect(gateway.writes).toEqual([{ ...SAVED, trackingPaused: true }]);
+    expect(pause).toHaveProperty('checked', true);
+  });
+
+  it('keeps the alert when the last of several overlapping saves fails', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    renderPage(gateway.client);
+    const pause = await pauseSwitch();
+    gateway.holding = true;
+
+    await user.click(pause);
+    await waitFor(() => expect(gateway.held).toHaveLength(1));
+    await user.click(pause);
+    await settle(gateway, 1, 'resolve');
+    await settle(gateway, 2, 'reject');
+
+    await screen.findByText('Your change was not saved and is not in effect.');
+    expect(pause).toHaveProperty('checked', false);
+    expect(gateway.stored.trackingPaused).toBe(true);
+  });
+
+  it('writes a failed choice together with a different one made after it', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    renderPage(gateway.client);
+    const pause = await pauseSwitch();
+    gateway.failing.add('updateSettings');
+    await user.click(pause);
+    await screen.findByText('Your change was not saved and is not in effect.');
+
+    gateway.failing.clear();
+    await user.click(screen.getByRole('radio', { name: 'Ocean' }));
+
+    await waitFor(() =>
+      expect(gateway.writes).toEqual([{ ...SAVED, trackingPaused: true, palette: 'ocean' }]),
+    );
+  });
+
+  it('keeps an unticked unknown app in the list, with the focus, to put it back', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    gateway.stored = { ...SAVED, privacy: { excludedApps: ['gone-app'] } };
+    renderPage(gateway.client);
+    await pauseSwitch();
+    const row = within(excluded()).getByRole('checkbox', { name: 'gone-app' });
+
+    await user.click(row);
+    await waitFor(() => expect(gateway.stored.privacy.excludedApps).toEqual([]));
+
+    expect(within(excluded()).getByRole('checkbox', { name: 'gone-app' })).toBe(row);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('toggles from the switch text and describes the switch with its hint', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    renderPage(gateway.client);
+    const pause = await pauseSwitch();
+
+    await user.click(screen.getByText('Pause tracking'));
+
+    await waitFor(() => expect(gateway.stored.trackingPaused).toBe(true));
+    const hint = document.getElementById(pause.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toContain('Nothing is recorded');
+  });
+
+  it('restores the saved look when the page is left after a failed save', async () => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    const { i18n, leave } = renderPage(gateway.client);
+    await pauseSwitch();
+    gateway.failing.add('updateSettings');
+    await user.click(screen.getByRole('button', { name: 'Hebrew' }));
+    await screen.findByRole('button', { name: i18n.t('settings:unsaved.discard') });
+
+    leave();
+
+    await waitFor(() => expect(i18n.resolvedLanguage).toBe('en'));
+  });
+
+  it.each([
+    ['resolve', 'he'],
+    ['reject', 'en'],
+  ] as const)('decides the look when a save ends after leaving: %s', async (outcome, language) => {
+    const user = userEvent.setup();
+    const gateway = fakeGateway();
+    const { i18n, leave, notifier } = renderPage(gateway.client);
+    await pauseSwitch();
+    gateway.holding = true;
+    await user.click(screen.getByRole('button', { name: 'Hebrew' }));
+    await waitFor(() => expect(gateway.held).toHaveLength(1));
+
+    leave();
+    await settle(gateway, 1, outcome);
+
+    const announced = outcome === 'resolve' ? notifier.success : notifier.error;
+    await waitFor(() => expect(announced).toHaveBeenCalled());
+    await waitFor(() => expect(i18n.resolvedLanguage).toBe(language));
   });
 });
