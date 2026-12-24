@@ -16,6 +16,8 @@ const REPLIES: Readonly<Record<string, unknown>> = {
   'system POST /samples': { accepted: 1, late: 0, alerts: [] },
   'focus POST /route': { deliver: [], queued: 0, rateLimited: 0, summary: null },
   'focus GET /state': { active: false },
+  'focus GET /profiles': { items: [] },
+  'focus GET /known-apps': { items: [] },
   'focus POST /known-apps': { added: 0 },
 };
 

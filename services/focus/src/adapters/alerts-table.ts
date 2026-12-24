@@ -1,5 +1,6 @@
 import { parseRows, pgArray, toPgText, unnest } from '@deskpulse/service-kit/sql';
 import { type Alert, AlertParams, AlertType, QueuedAlert } from '@deskpulse/shared/alerts';
+import { LIMITS } from '@deskpulse/shared/limits';
 import { type Kysely, sql } from 'kysely';
 import { z } from 'zod';
 
@@ -136,11 +137,14 @@ export async function holdAlerts(
         .orderBy(sql.ref('t.ord')),
     )
     .execute();
-  // `NULL + n` stays NULL: a session whose alerts were not recorded stays so.
+  // A session whose alerts were not recorded keeps its NULL; `LEAST` would replace it.
   await db
     .updateTable('focus_sessions')
-    .set({ held_total: sql<number>`held_total + ${alerts.length}::int` })
+    .set({
+      held_total: sql<number>`LEAST(held_total + ${alerts.length}::int, ${LIMITS.heldAlertsTotal}::int)`,
+    })
     .where('id', '=', sessionId)
+    .where('held_total', 'is not', null)
     .execute();
   await db
     .deleteFrom('held_alerts')

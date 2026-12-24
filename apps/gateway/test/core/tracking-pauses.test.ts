@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPool } from '@deskpulse/service-kit/database';
 import { runMigrations } from '@deskpulse/service-kit/migrations';
+import { focusActiveFixture, profileFixture } from '@deskpulse/shared/fixtures/data';
 import type { IngestBatch, Sample } from '@deskpulse/shared/ingest';
 import type { Settings } from '@deskpulse/shared/settings';
 import type { Pool } from 'pg';
@@ -206,6 +207,8 @@ describe.skipIf(!available)('recorded tracking pauses', () => {
           'battery POST /samples': { accepted: 2, duplicates: 0, alerts: [] },
           'focus POST /route': { deliver: [], queued: 0, rateLimited: 0, summary: null },
           'focus GET /state': { active: false },
+          'focus GET /profiles': { items: [] },
+          'focus GET /known-apps': { items: [] },
         },
         store(),
       );
@@ -221,6 +224,52 @@ describe.skipIf(!available)('recorded tracking pauses', () => {
 
       expect(response.statusCode).toBe(STATUS.OK);
       expect(calls).toContainEqual({ key: 'battery POST /samples', body: { samples: kept } });
+    });
+
+    /** A paused agent sends empty batches, so these are what reach the gateway during focus. */
+    it.each([
+      [
+        'the settings row is invalid',
+        `UPDATE settings SET value = jsonb_set(value, '{systemApps}', '3')`,
+        'SELECT 1',
+      ],
+      [
+        'the settings cannot be read',
+        'ALTER TABLE settings RENAME TO settings_away',
+        'ALTER TABLE settings_away RENAME TO settings',
+      ],
+      [
+        'the pauses cannot be read',
+        'ALTER TABLE tracking_pauses RENAME TO tracking_pauses_away',
+        'ALTER TABLE tracking_pauses_away RENAME TO tracking_pauses',
+      ],
+    ])('leaves the mutes as they are when %s', async (_case, breaking, mending) => {
+      const harness = await routeHarness(
+        handlers,
+        {
+          'focus POST /route': { deliver: [], queued: 0, rateLimited: 0 },
+          'focus GET /state': focusActiveFixture,
+          'focus GET /profiles': { items: [profileFixture] },
+          'focus GET /known-apps': { items: [] },
+        },
+        store(),
+      );
+      await db().query(breaking);
+      try {
+        const response = await harness.app.inject({
+          method: 'POST',
+          url: '/v1/ingest',
+          headers: agentHeaders,
+          payload: { agentVersion: '0.1.0', samples: [] },
+        });
+
+        expect(response.statusCode).toBe(STATUS.OK);
+        expect(response.json()).not.toHaveProperty('mute');
+        expect(response.json()).toMatchObject({ degraded: [] });
+      } finally {
+        await db().query(mending);
+        await harness.app.close();
+      }
     });
   });
 });

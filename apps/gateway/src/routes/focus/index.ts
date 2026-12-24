@@ -1,10 +1,11 @@
+import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
 import { SettingsUnavailableError } from '../../core/errors.js';
 import { createExclusions, withoutExcludedKnownApps } from '../../core/excluded-apps.js';
-import { withoutNeverMuted } from '../../core/never-muted.js';
+import { withoutMutes, withoutNeverMuted } from '../../core/never-muted.js';
 import { defineHandlers } from '../../core/route-handler.js';
-import { readIngestSettingsIfReadable, readSettingsOrDefaults } from '../../core/settings-store.js';
+import { readIngestSettingsIfReadable, type SettingsStore } from '../../core/settings-store.js';
 import {
   AlertQueueReply,
   FocusStateReply,
@@ -16,6 +17,21 @@ import {
   ProfileListReply,
   ProfileReply,
 } from './contracts.js';
+
+/**
+ * A change for the web or CLI, filtered against the never-muted rule. While the
+ * user's list is unreadable no app is named to mute, rather than one it protects.
+ */
+async function forCaller(
+  change: FocusTransitionReply,
+  settings: SettingsStore,
+  log: FastifyBaseLogger,
+): Promise<FocusTransitionReply> {
+  const current = await readIngestSettingsIfReadable(settings, log);
+  return current === undefined
+    ? withoutMutes(change)
+    : withoutNeverMuted(change, current.systemApps);
+}
 
 /** A `204 No Content` reply carries no body. */
 const NoContent = z.undefined();
@@ -37,7 +53,7 @@ export const handlers = defineHandlers({
       body,
       response: FocusTransitionReply,
     });
-    return withoutNeverMuted(change, (await readSettingsOrDefaults(settings, log)).systemApps);
+    return forCaller(change, settings, log);
   },
   focusStop: async ({ services, settings, log }) => {
     const change = await services.call('focus', {
@@ -45,7 +61,7 @@ export const handlers = defineHandlers({
       path: '/stop',
       response: FocusTransitionReply,
     });
-    return withoutNeverMuted(change, (await readSettingsOrDefaults(settings, log)).systemApps);
+    return forCaller(change, settings, log);
   },
   focusState: ({ services }) =>
     services.call('focus', { method: 'GET', path: '/state', response: FocusStateReply }),
