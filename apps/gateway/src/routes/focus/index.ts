@@ -1,4 +1,3 @@
-import { FocusState } from '@deskpulse/shared/focus';
 import { z } from 'zod';
 
 import { withoutNeverMuted } from '../../core/never-muted.js';
@@ -6,7 +5,10 @@ import { defineHandlers } from '../../core/route-handler.js';
 import { readSettingsOrDefaults } from '../../core/settings-store.js';
 import {
   AlertQueueReply,
+  FocusStateReply,
+  FocusSummaryReply,
   FocusTransitionReply,
+  HeldAlertsReply,
   KnownAppListReply,
   KnownAppsResultReply,
   ProfileListReply,
@@ -18,7 +20,7 @@ const NoContent = z.undefined();
 
 /**
  * The focus domain, served by the focus service: sessions and their mute and
- * restore commands, profiles, the held-back queue and known apps. IDs are UUIDs, already
+ * restore commands, profiles, summaries, held alerts and known apps. IDs are UUIDs, already
  * validated, so they are safe as a path segment.
  *
  * The agent receives the commands in its next ingest reply, built from the
@@ -44,7 +46,23 @@ export const handlers = defineHandlers({
     return withoutNeverMuted(change, (await readSettingsOrDefaults(settings, log)).systemApps);
   },
   focusState: ({ services }) =>
-    services.call('focus', { method: 'GET', path: '/state', response: FocusState }),
+    services.call('focus', { method: 'GET', path: '/state', response: FocusStateReply }),
+  focusExtend: ({ services, body }) =>
+    services.call('focus', { method: 'POST', path: '/extend', body, response: FocusStateReply }),
+  focusLastSummary: ({ services }) =>
+    services.call('focus', {
+      method: 'GET',
+      path: '/summary',
+      response: FocusSummaryReply.nullable(),
+    }),
+  focusSummary: ({ services, params }) =>
+    services.call('focus', {
+      method: 'GET',
+      path: `/summary/${params.id}`,
+      response: FocusSummaryReply,
+    }),
+  focusHeld: ({ services }) =>
+    services.call('focus', { method: 'GET', path: '/held', response: HeldAlertsReply }),
   listProfiles: ({ services }) =>
     services.call('focus', { method: 'GET', path: '/profiles', response: ProfileListReply }),
   createProfile: ({ services, body }) =>

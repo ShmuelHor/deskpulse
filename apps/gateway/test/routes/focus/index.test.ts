@@ -5,7 +5,7 @@ import { FocusStart, KnownAppsReport } from '@deskpulse/shared/focus';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { NotFoundError, ServiceUnavailableError } from '../../../src/core/errors.js';
+import { ConflictError, NotFoundError, ServiceUnavailableError } from '../../../src/core/errors.js';
 import { DEFAULT_SETTINGS } from '../../../src/core/settings-store.js';
 import { handlers } from '../../../src/routes/focus/index.js';
 import { agentHeaders } from '../../gateway-harness.js';
@@ -18,12 +18,7 @@ const PROFILE_PATH = `/profiles/${FIXTURE_IDS.profile}`;
 const START_BODY = FocusStart.parse(requestFixtures.focusStart.body);
 const KNOWN_APPS_BODY = KnownAppsReport.parse(requestFixtures.reportKnownApps.body);
 const JSON_HEADERS = { 'content-type': 'application/json' };
-const SUMMARY = {
-  profileId: FIXTURE_IDS.profile,
-  startedAt: '2026-11-08T08:00:00.000Z',
-  endedAt: '2026-11-08T08:50:00.000Z',
-  alerts: [],
-};
+const SUMMARY_PATH = `/summary/${FIXTURE_IDS.focusSession}`;
 
 describe('focus routes', () => {
   let harness: RouteHarness | undefined;
@@ -50,7 +45,7 @@ describe('focus routes', () => {
 
   it('starts a focus with the validated body and returns the mute commands', async () => {
     const { headers, calls } = await start({
-      'focus POST /start': { ...responseFixtures.focusStart, summary: null },
+      'focus POST /start': responseFixtures.focusStart,
     });
 
     const response = await app().inject({
@@ -65,10 +60,8 @@ describe('focus routes', () => {
     expect(calls).toEqual([{ key: 'focus POST /start', body: START_BODY }]);
   });
 
-  it('stops the focus and returns the restore commands, without the internal summary', async () => {
-    const { headers } = await start({
-      'focus POST /stop': { ...responseFixtures.focusStop, summary: SUMMARY },
-    });
+  it('stops the focus and returns the restore commands', async () => {
+    const { headers } = await start({ 'focus POST /stop': responseFixtures.focusStop });
 
     const response = await app().inject({ method: 'POST', url: '/v1/focus/stop', headers });
 
@@ -90,7 +83,7 @@ describe('focus routes', () => {
   });
 
   it('serves the focus start to the agent too', async () => {
-    await start({ 'focus POST /start': { ...responseFixtures.focusStart, summary: null } });
+    await start({ 'focus POST /start': responseFixtures.focusStart });
 
     const response = await app().inject({
       method: 'POST',
@@ -106,6 +99,9 @@ describe('focus routes', () => {
     ['focusState', '/v1/focus/state', 'focus GET /state'],
     ['listProfiles', '/v1/focus/profiles', 'focus GET /profiles'],
     ['focusQueue', '/v1/focus/queue', 'focus GET /queue'],
+    ['focusHeld', '/v1/focus/held', 'focus GET /held'],
+    ['focusLastSummary', '/v1/focus/summary', 'focus GET /summary'],
+    ['focusSummary', `/v1/focus${SUMMARY_PATH}`, `focus GET ${SUMMARY_PATH}`],
     ['listKnownApps', '/v1/focus/known-apps', 'focus GET /known-apps'],
   ] as const)('reads %s from the focus service', async (name, url, key) => {
     const { headers } = await start({ [key]: responseFixtures[name] });
@@ -114,6 +110,47 @@ describe('focus routes', () => {
 
     expect(response.statusCode).toBe(STATUS.OK);
     expect(response.json()).toEqual(responseFixtures[name]);
+  });
+
+  it('extends the focus and passes the session id on, ignoring what it does not know', async () => {
+    const { headers, calls } = await start({
+      'focus POST /extend': { ...responseFixtures.focusExtend, addedLater: true },
+    });
+
+    const response = await app().inject({
+      method: 'POST',
+      url: '/v1/focus/extend',
+      headers: { ...headers, ...JSON_HEADERS },
+      payload: { minutes: 15 },
+    });
+
+    expect(response.statusCode).toBe(STATUS.OK);
+    expect(response.json()).toEqual(responseFixtures.focusExtend);
+    expect(calls).toEqual([{ key: 'focus POST /extend', body: { minutes: 15 } }]);
+  });
+
+  it('answers null before any session has finished', async () => {
+    const { headers } = await start({ 'focus GET /summary': null });
+
+    const response = await app().inject({ method: 'GET', url: '/v1/focus/summary', headers });
+
+    expect(response.json()).toBeNull();
+  });
+
+  it.each([
+    ['an extension past a day', new ConflictError(), STATUS.CONFLICT],
+    ['an unfinished session', new NotFoundError(), STATUS.NOT_FOUND],
+  ])('passes on the focus service refusing %s', async (_case, error, status) => {
+    const { headers } = await start({ 'focus POST /extend': error });
+
+    const response = await app().inject({
+      method: 'POST',
+      url: '/v1/focus/extend',
+      headers: { ...headers, ...JSON_HEADERS },
+      payload: { minutes: 15 },
+    });
+
+    expect(response.statusCode).toBe(status);
   });
 
   it('creates a profile and answers 201', async () => {
@@ -189,7 +226,6 @@ describe('focus routes', () => {
         'focus POST /start': {
           state: responseFixtures.focusStart.state,
           commands: { mute: ['slack', 'org.gnome.Shell', 'Telegram'], restore: [] },
-          summary: null,
         },
       },
       memorySettings({ ...DEFAULT_SETTINGS, systemApps: ['telegram'] }),
