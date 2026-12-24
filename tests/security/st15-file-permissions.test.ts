@@ -5,6 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { createBuffer } from '../../apps/agent/src/core/buffer.js';
 import { resolveAgentPaths } from '../../apps/agent/src/core/paths.js';
 import { modeOf } from '../../apps/agent/src/core/private-fs.js';
+import { createTracking } from '../../apps/agent/src/core/tracking.js';
+import {
+  loadTrackingState,
+  TRACKING_STATE_FILE,
+} from '../../apps/agent/src/core/tracking-state.js';
 import { ensureEnvFile } from '../../scripts/lib/env-file.js';
 
 const PRIVATE_DIR = 0o700;
@@ -68,6 +73,32 @@ describe('ST15 file permissions', () => {
       for (const file of files) {
         expect(await modeOf(join(paths.bufferDir, file))).toBe(PRIVATE_FILE);
       }
+    } finally {
+      process.umask(previousUmask);
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it('the saved tracking pause is 0600 in a 0700 directory, and a corrupt one pauses', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'deskpulse-st15-'));
+    const previousUmask = process.umask(PERMISSIVE_UMASK);
+    try {
+      const paths = resolveAgentPaths({ HOME: home });
+      const buffer = await createBuffer({ ...paths, logger: { warn: (): void => undefined } });
+      const statePath = join(paths.stateDir, TRACKING_STATE_FILE);
+      const tracking = await createTracking({
+        statePath,
+        buffer,
+        logger: { info: (): void => undefined, warn: (): void => undefined },
+        onChange: (): void => undefined,
+      });
+
+      await tracking.apply('paused');
+
+      expect(await modeOf(paths.stateDir)).toBe(PRIVATE_DIR);
+      expect(await modeOf(statePath)).toBe(PRIVATE_FILE);
+      await writeFile(statePath, '{"paused":');
+      expect((await loadTrackingState(statePath)).paused).toBe(true);
     } finally {
       process.umask(previousUmask);
       await rm(home, { recursive: true, force: true });
