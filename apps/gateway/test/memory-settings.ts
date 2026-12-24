@@ -9,7 +9,7 @@ export function memorySettings(initial = DEFAULT_SETTINGS): SettingsStore {
   const layouts = new Map<string, StoredLayout>();
   return {
     read: () => Promise.resolve(stored),
-    readIngestSettings: () => {
+    readIngestSettings: (): ReturnType<SettingsStore['readIngestSettings']> => {
       const { alertSensitivity, ...rest } = stored;
       return Promise.resolve({
         ...rest,
