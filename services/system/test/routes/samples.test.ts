@@ -1,4 +1,5 @@
 import { Alert } from '@deskpulse/shared/alerts';
+import { DEFAULT_ALERT_SENSITIVITY } from '@deskpulse/shared/settings';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { SampleResult } from '../../src/contracts.js';
@@ -41,7 +42,28 @@ describe('POST /samples', () => {
     ]);
   });
 
+  it('accepts the alert sensitivity levels, and a batch without them', async () => {
+    subject = createTestService();
+    const alertSensitivity = { ...DEFAULT_ALERT_SENSITIVITY, disk: 'high' };
+
+    const response = await subject.service.app.inject({
+      method: 'POST',
+      url: '/samples',
+      payload: { thresholds: THRESHOLDS, alertSensitivity, samples: [pressure('09:00:00', 1)] },
+    });
+
+    expect(response.statusCode).toBe(HTTP_OK);
+  });
+
   it.each([
+    [
+      'an unknown sensitivity level',
+      {
+        thresholds: THRESHOLDS,
+        alertSensitivity: { ...DEFAULT_ALERT_SENSITIVITY, cpu: 'off' },
+        samples: [pressure('09:00:00', 1)],
+      },
+    ],
     ['an empty batch', { thresholds: THRESHOLDS, samples: [] }],
     ['missing thresholds', { samples: [pressure('09:00:00', 1)] }],
     [
