@@ -1,4 +1,5 @@
 import type { BatteryStatus } from '@deskpulse/shared/ingest';
+import { notificationMessages } from '@deskpulse/shared/notifications';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -202,5 +203,26 @@ describe('advanceAlerts: ordering and retries', () => {
 
   it('leaves the state alone for an empty batch', () => {
     expect(advanceAlerts(INITIAL_ALERT_STATE, []).state).toBe(INITIAL_ALERT_STATE);
+  });
+});
+
+describe('advanceAlerts: notification parameters', () => {
+  it('gives every battery alert the parameters its text declares', () => {
+    const { alerts } = advanceAlerts(INITIAL_ALERT_STATE, [at('08 09:00', LOW)]);
+    const later = advanceAlerts(INITIAL_ALERT_STATE, [at('08 09:00', CRITICAL)]).alerts;
+    const full = advanceAlerts(INITIAL_ALERT_STATE, [
+      at('08 09:00', FULL, 'full'),
+      at('08 13:01', FULL, 'full'),
+    ]).alerts;
+    const raised = [...alerts, ...later, ...full];
+
+    expect(raised.map((alert) => alert.type)).toEqual([
+      'battery-low',
+      'battery-critical',
+      'battery-plugged-full',
+    ]);
+    for (const alert of raised) {
+      expect(Object.keys(alert.params)).toEqual([...notificationMessages[alert.type].params]);
+    }
   });
 });

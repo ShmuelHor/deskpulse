@@ -83,6 +83,11 @@ async function trackMemoryLeaks(
   return trackLeaks(open, candidates, atMs);
 }
 
+/** Available memory when an incident opened: its near-OOM alert says how little was left. */
+function availableAt(fresh: FreshSamples, atMs: number): number | undefined {
+  return fresh.pressure.find((sample) => Date.parse(sample.ts) === atMs)?.memAvailablePct;
+}
+
 /**
  * Records one batch in one transaction: stores the samples, opens, extends
  * and closes incidents with their culprits, and returns an alert for each
@@ -120,7 +125,7 @@ export function recordSamples(store: SystemStore, batch: SampleBatch): Promise<S
       const incident = saved[index];
       return change.openedAtMs === null || incident === undefined
         ? []
-        : [incidentAlert(incident, change.openedAtMs)];
+        : [incidentAlert(incident, change.openedAtMs, availableAt(fresh, change.openedAtMs))];
     });
     return { accepted: fresh.accepted, late: fresh.late, alerts: uniqueAlerts(alerts) };
   });

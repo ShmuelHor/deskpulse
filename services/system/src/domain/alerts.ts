@@ -23,25 +23,39 @@ function alertKey(incident: IncidentState): string {
     : `system:${incident.type}:${incident.pid}`;
 }
 
-function alertParams(incident: IncidentState): AlertParams {
+const BYTES_PER_MB = 1_048_576;
+
+/**
+ * The parameters each alert's text declares (`notificationMessages`), plus `pid` for the
+ * gateway to drop excluded apps by. An unknown culprit is empty, for the reader to name.
+ */
+function alertParams(incident: IncidentState, availablePct: number): AlertParams {
   const [culprit] = incident.culprits;
-  const top = culprit === undefined ? {} : { comm: culprit.comm, pid: culprit.pid };
-  if (incident.type === 'memory-leak') {
-    return { ...top, bytesPerHour: incident.peak };
+  const pid = culprit === undefined ? {} : { pid: culprit.pid };
+  const comm = culprit?.comm ?? '';
+  switch (incident.type) {
+    case 'memory-leak':
+      return { comm, mbPerHour: Math.round(incident.peak / BYTES_PER_MB), ...pid };
+    case 'thermal':
+      return { celsius: incident.peak };
+    case 'memory-critical':
+      return { availablePct };
+    default:
+      return { resource: incident.type, peak: incident.peak, culprit: comm, ...pid };
   }
-  if (incident.type === 'thermal') {
-    return { celsius: incident.peak };
-  }
-  return { resource: incident.type, peak: incident.peak, ...top };
 }
 
 /** The alert for an incident that just opened, at the moment it opened. */
-export function incidentAlert(incident: IncidentState, openedAtMs: number): Alert {
+export function incidentAlert(
+  incident: IncidentState,
+  openedAtMs: number,
+  availablePct = 0,
+): Alert {
   return {
     alertKey: alertKey(incident),
     type: ALERT_TYPES[incident.type],
     ts: new Date(openedAtMs).toISOString(),
-    params: alertParams(incident),
+    params: alertParams(incident, availablePct),
   };
 }
 
