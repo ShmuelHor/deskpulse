@@ -34,6 +34,7 @@ describe('createAgent while tracking is paused', () => {
   let batches: IngestBatch[];
   let knownApps: number;
   let answers: (Response | Error)[];
+  let whileInFlight: () => Promise<void>;
   let context: CollectorContext | undefined;
   let collect: ReturnType<typeof vi.fn<() => Promise<readonly Sample[]>>>;
   let reset: ReturnType<typeof vi.fn<() => void>>;
@@ -47,6 +48,7 @@ describe('createAgent while tracking is paused', () => {
     batches = [];
     knownApps = 0;
     answers = [];
+    whileInFlight = (): Promise<void> => Promise.resolve();
     muted = [];
     context = undefined;
     collect = vi.fn(() => Promise.resolve([SAMPLE]));
@@ -107,7 +109,9 @@ describe('createAgent while tracking is paused', () => {
         }
         batches.push(JSON.parse(String(init.body)) as IngestBatch);
         const answer = answers.shift() ?? reply(OK);
-        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+        return whileInFlight().then(() =>
+          answer instanceof Error ? Promise.reject(answer) : answer,
+        );
       },
     });
     stop = (): Promise<void> => agent.stop();
@@ -140,13 +144,18 @@ describe('createAgent while tracking is paused', () => {
   });
 
   it('clears the unsent buffer on disk when the gateway says paused', async () => {
-    answers = [new Error('gateway down'), reply({ ...OK, tracking: 'paused' })];
+    answers = [reply({ ...OK, tracking: 'paused' })];
+    // Collected while the request is in flight, so the ack of the sent batch leaves it behind.
+    let unsent: string[] = [];
+    whileInFlight = async (): Promise<void> => {
+      await context?.emit([SAMPLE]);
+      unsent = await bufferFiles();
+    };
 
     await start();
     await advance(SEND_INTERVAL_MS);
-    expect(await bufferFiles()).not.toEqual([]);
-    await advance(SEND_INTERVAL_MS * 2);
 
+    expect(unsent).not.toEqual([]);
     expect(await bufferFiles()).toEqual([]);
     const collected = collect.mock.calls.length;
     await advance(SEND_INTERVAL_MS);
