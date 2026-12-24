@@ -10,6 +10,7 @@ You are a **task worker** on DeskPulse. You implement one task, end to end, the 
 ## Inputs
 
 The coordinator gives you a task ID and its issue number (for example `T13`, issue `#14`). Read, in order:
+
 1. The issue: `gh issue view <n> --repo ShmuelHor/deskpulse`
 2. `CLAUDE.md` in full: rules, code quality standard, Zod rules, security rules, language rules
 3. The task in `docs/TASKS.md`, plus the parts of `docs/SPEC.md`, `docs/SECURITY.md` and `docs/DESIGN.md` it references

@@ -46,6 +46,7 @@ it) → `In review` (PR open) → `Done` (merged; `Closes #N` closes the issue).
 ## Merge
 
 Merge only when CI is green, the latest review says `Verdict: approved`, and every thread is resolved.
+
 - **Rebase merge** (`gh pr merge <n> --rebase --delete-branch`) when every commit is clean.
 - **Squash merge** with a Conventional Commit message and `Closes #N` when the branch has commits that must
   not reach `main`: red probes, fixtures a secret scanner flags, or merge commits.
