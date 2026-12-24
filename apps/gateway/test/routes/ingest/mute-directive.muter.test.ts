@@ -167,7 +167,8 @@ describe('mute directives on the muter', () => {
       source: 'desktop',
     }));
 
-    const directive = await send(OFF, [deepWork], many);
+    // Gone from the profile and the catalog, so only the passed end time can reach them.
+    const directive = await send(OFF, [{ ...deepWork, mutedApps: ['extra'] }], many);
 
     expect(directive.restore).not.toContain('slack');
     expect(banners()).toMatchObject({ discord: 'true', slack: 'true' });

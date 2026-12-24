@@ -75,7 +75,7 @@ describe('buildMuteDirective', () => {
 
     expect(directive).toEqual({
       mute: [],
-      restore: ['discord', 'first', 'slack', 'zoom'],
+      restore: ['discord', 'slack', 'first', 'zoom'],
       systemApps: ['gnome-shell'],
     });
   });
@@ -92,7 +92,7 @@ describe('buildMuteDirective', () => {
     );
 
     expect(directive.mute).toEqual([]);
-    expect(directive.restore).toEqual(['discord', 'first', 'slack', 'spotify', 'zoom']);
+    expect(directive.restore).toEqual(['discord', 'slack', 'spotify', 'first', 'zoom']);
   });
 
   it('falls back to a passed end time when more apps need restoring than fit', () => {
@@ -104,6 +104,8 @@ describe('buildMuteDirective', () => {
     const on = buildMuteDirective(focusActiveFixture, [profile], [], known);
 
     expect(off.restore).toHaveLength(LIMITS.listSize);
+    // A profile's app keeps its place however the catalog sorts.
+    expect(off.restore[0]).toBe('extra');
     expect(off.endsAt).toBe(new Date(0).toISOString());
     expect(on.restore).toHaveLength(LIMITS.listSize);
     expect(on.endsAt).toBe(focusActiveFixture.endsAt);

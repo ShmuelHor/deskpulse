@@ -56,15 +56,16 @@ export function buildMuteDirective(
 ): MuteDirective {
   const mute = appsToMute(state, profiles, systemApps, known);
   const kept = new Set(mute);
+  // The profiles' apps go first: they are the likeliest to be muted, so the cut spares them.
   const restore = [
     ...new Set([
-      ...known.map((app) => app.appId),
-      ...profiles.flatMap((profile) => profile.mutedApps),
+      ...profiles.flatMap((profile) => profile.mutedApps).sort(),
+      ...known.map((app) => app.appId).sort(),
     ]),
   ].filter((app) => !kept.has(app));
   const directive = {
     mute,
-    restore: restore.sort().slice(0, LIMITS.listSize),
+    restore: restore.slice(0, LIMITS.listSize),
     systemApps: [...systemApps],
   };
   if (state.active) {
