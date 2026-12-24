@@ -1,15 +1,24 @@
-import { FocusChange, FocusState, type Profile } from '@deskpulse/shared/focus';
+import {
+  FocusChange,
+  FocusState,
+  FocusSummary,
+  HeldAlerts,
+  type Profile,
+} from '@deskpulse/shared/focus';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FocusTransition, RouteResult } from '../../src/contracts.js';
+import { RouteResult } from '../../src/contracts.js';
 import { createMemoryStore } from '../memory-store.js';
 import { createTestService, NOW, type TestService } from '../test-service.js';
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
 const MINUTE_MS = 60_000;
 const FOCUS_MINUTES = 25;
+const EXTRA = 5;
+const HALF_DAY = 720;
 
 const profile: Profile = {
   id: '00000000-0000-4000-8000-0000000000aa',
@@ -47,8 +56,7 @@ describe('focus routes', () => {
       payload: { minutes: FOCUS_MINUTES },
     });
     expect(started.statusCode).toBe(HTTP_OK);
-    const { summary: _none, ...startChange } = FocusTransition.parse(started.json());
-    expect(FocusChange.parse(startChange).commands).toEqual({
+    expect(FocusChange.parse(started.json()).commands).toEqual({
       mute: ['org.telegram.desktop'],
       restore: [],
     });
@@ -66,17 +74,73 @@ describe('focus routes', () => {
       deliver: [],
       queued: 1,
       rateLimited: 0,
-      summary: null,
     });
 
     subject.setNow(later(2));
     const stopped = await app.inject({ method: 'POST', url: '/stop' });
-    const { summary, ...stopChange } = FocusTransition.parse(stopped.json());
-    expect(FocusChange.parse(stopChange)).toEqual({
+    expect(FocusChange.parse(stopped.json())).toEqual({
       state: { active: false },
       commands: { mute: [], restore: ['org.telegram.desktop'] },
     });
-    expect(summary?.alerts).toEqual([{ alert: important, queuedAt: later(1).toISOString() }]);
+    const summary = await app.inject({ method: 'GET', url: '/summary' });
+    expect(FocusSummary.parse(summary.json())).toMatchObject({
+      endReason: 'stopped',
+      heldAlerts: [{ alert: important, queuedAt: later(1).toISOString() }],
+      heldAlertsTotal: 1,
+    });
+  });
+
+  it('extends a running focus, lists what it holds and summarizes it once over', async () => {
+    subject = createTestService(createMemoryStore({ profiles: [profile] }));
+    const { app } = subject.service;
+    const none = await app.inject({ method: 'GET', url: '/summary' });
+    expect(none.json()).toBeNull();
+    const started = await app.inject({
+      method: 'POST',
+      url: '/start',
+      payload: { minutes: FOCUS_MINUTES },
+    });
+    const state = FocusChange.parse(started.json()).state;
+    const id = state.active ? state.sessionId : undefined;
+
+    const running = await app.inject({ method: 'GET', url: `/summary/${id}` });
+    expect(running.statusCode).toBe(HTTP_NOT_FOUND);
+
+    const extended = await app.inject({
+      method: 'POST',
+      url: '/extend',
+      payload: { minutes: EXTRA },
+    });
+    expect(FocusState.parse(extended.json())).toMatchObject({
+      endsAt: later(FOCUS_MINUTES + EXTRA).toISOString(),
+    });
+    await app.inject({ method: 'POST', url: '/route', payload: { alerts: [important] } });
+    const held = await app.inject({ method: 'GET', url: '/held' });
+    expect(HeldAlerts.parse(held.json()).items).toHaveLength(1);
+
+    subject.setNow(later(FOCUS_MINUTES + EXTRA));
+    const after = await app.inject({ method: 'GET', url: '/held' });
+    expect(after.json()).toEqual({ items: [] });
+    const summary = await app.inject({ method: 'GET', url: `/summary/${id}` });
+    expect(FocusSummary.parse(summary.json())).toMatchObject({
+      sessionId: id,
+      endReason: 'completed',
+      heldAlertsTotal: 1,
+      longestThisWeek: true,
+    });
+  });
+
+  it('answers 409 to an extension past a day, and 404 for an unknown summary', async () => {
+    subject = createTestService(createMemoryStore({ profiles: [profile] }));
+    const { app } = subject.service;
+    await app.inject({ method: 'POST', url: '/start', payload: { minutes: HALF_DAY } });
+    await app.inject({ method: 'POST', url: '/extend', payload: { minutes: HALF_DAY } });
+
+    const over = await app.inject({ method: 'POST', url: '/extend', payload: { minutes: 1 } });
+    const unknown = await app.inject({ method: 'GET', url: `/summary/${profile.id}` });
+
+    expect(over.statusCode).toBe(HTTP_CONFLICT);
+    expect(unknown.statusCode).toBe(HTTP_NOT_FOUND);
   });
 
   it('starts until a local clock time in the configured zone', async () => {
@@ -89,7 +153,7 @@ describe('focus routes', () => {
     });
 
     // 10:00 UTC is 12:00 in Jerusalem.
-    expect(FocusTransition.parse(response.json()).state).toMatchObject({
+    expect(FocusChange.parse(response.json()).state).toMatchObject({
       endsAt: '2026-11-08T11:00:00.000Z',
     });
   });

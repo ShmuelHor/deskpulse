@@ -50,7 +50,6 @@ describe('alert routes', () => {
       deliver: [],
       queued: 0,
       rateLimited: 0,
-      summary: null,
     });
   });
 

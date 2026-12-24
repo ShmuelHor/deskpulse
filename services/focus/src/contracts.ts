@@ -1,6 +1,4 @@
-import { Alert, QueuedAlert } from '@deskpulse/shared/alerts';
-import { EntityId, Timestamp } from '@deskpulse/shared/common';
-import { FocusChange } from '@deskpulse/shared/focus';
+import { Alert } from '@deskpulse/shared/alerts';
 import { LIMITS } from '@deskpulse/shared/limits';
 import { z } from 'zod';
 
@@ -9,30 +7,6 @@ import { z } from 'zod';
  * counterpart for. They are built only from shared schemas, so every item
  * still validates against the shared contract.
  */
-
-/**
- * What a focus session held back, handed over when it ends (SPEC §5 focus:
- * during focus everything that did not get through is queued). Its alerts
- * leave the queue with it.
- */
-export const FocusSummary = z.strictObject({
-  profileId: EntityId,
-  startedAt: Timestamp,
-  endedAt: Timestamp,
-  /** The queued alerts, oldest first. */
-  alerts: z.array(QueuedAlert).max(LIMITS.listSize),
-});
-export type FocusSummary = z.infer<typeof FocusSummary>;
-
-/**
- * `POST /start` and `POST /stop` reply: the public `FocusChange`, plus the
- * summary of the session this change closed, or `null` when none was open.
- */
-export const FocusTransition = z.strictObject({
-  ...FocusChange.shape,
-  summary: FocusSummary.nullable(),
-});
-export type FocusTransition = z.infer<typeof FocusTransition>;
 
 /** `POST /route`: the alerts the gateway collected from one ingest batch. May be empty. */
 export const RouteRequest = z.strictObject({
@@ -47,7 +21,5 @@ export const RouteResult = z.strictObject({
   queued: z.int().min(0).max(LIMITS.listSize),
   /** Alerts dropped because their `alertKey` already went out in the last 10 min. */
   rateLimited: z.int().min(0).max(LIMITS.listSize),
-  /** The summary of a session that ran out since the last call, or `null`. */
-  summary: FocusSummary.nullable(),
 });
 export type RouteResult = z.infer<typeof RouteResult>;
