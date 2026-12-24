@@ -1,9 +1,11 @@
 import { FocusState } from '@deskpulse/shared/focus';
 import { z } from 'zod';
 
+import { SettingsUnavailableError } from '../../core/errors.js';
+import { createExclusions, withoutExcludedKnownApps } from '../../core/excluded-apps.js';
 import { withoutNeverMuted } from '../../core/never-muted.js';
 import { defineHandlers } from '../../core/route-handler.js';
-import { readSettingsOrDefaults } from '../../core/settings-store.js';
+import { readSettingsIfReadable, readSettingsOrDefaults } from '../../core/settings-store.js';
 import {
   AlertQueueReply,
   FocusTransitionReply,
@@ -66,11 +68,18 @@ export const handlers = defineHandlers({
     services.call('focus', { method: 'GET', path: '/queue', response: AlertQueueReply }),
   listKnownApps: ({ services }) =>
     services.call('focus', { method: 'GET', path: '/known-apps', response: KnownAppListReply }),
-  reportKnownApps: ({ services, body }) =>
-    services.call('focus', {
+  /** Excluded apps never reach focus; the agent retries while the settings are unreadable. */
+  reportKnownApps: async ({ services, settings, log, body }) => {
+    const current = await readSettingsIfReadable(settings, log);
+    if (current === undefined) {
+      throw new SettingsUnavailableError();
+    }
+    const exclusions = createExclusions(current.privacy.excludedApps);
+    return services.call('focus', {
       method: 'POST',
       path: '/known-apps',
-      body,
+      body: { items: withoutExcludedKnownApps(body.items, exclusions) },
       response: KnownAppsResultReply,
-    }),
+    });
+  },
 });

@@ -125,18 +125,29 @@ export function createSettingsStore(pool: Pool): SettingsStore {
 }
 
 /**
+ * The settings, or `undefined` when they cannot be read; the failure is logged.
+ * For choices where a default would be wrong, such as the tracking pause and the
+ * excluded apps: "unreadable" must never look like "not paused" (SPEC §4.4).
+ */
+export async function readSettingsIfReadable(
+  store: SettingsStore,
+  log: FastifyBaseLogger,
+): Promise<Settings | undefined> {
+  try {
+    return await store.read();
+  } catch (error: unknown) {
+    log.warn({ err: error }, 'settings unreadable');
+    return undefined;
+  }
+}
+
+/**
  * The settings, or the defaults when they cannot be read. For callers that
- * must not fail because of a settings problem (a batch is still stored, a
- * focus still starts); the failure is logged.
+ * must not fail because of a settings problem, such as a focus start.
  */
 export async function readSettingsOrDefaults(
   store: SettingsStore,
   log: FastifyBaseLogger,
 ): Promise<Settings> {
-  try {
-    return await store.read();
-  } catch (error: unknown) {
-    log.warn({ err: error }, 'settings unreadable; used the defaults');
-    return DEFAULT_SETTINGS;
-  }
+  return (await readSettingsIfReadable(store, log)) ?? DEFAULT_SETTINGS;
 }

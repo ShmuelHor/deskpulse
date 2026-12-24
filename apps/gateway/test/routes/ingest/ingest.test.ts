@@ -59,6 +59,7 @@ const ALL_UP: Partial<Record<CallKey, unknown>> = {
 };
 
 const DEPS: IngestDeps = {
+  privacy: () => Promise.resolve(DEFAULT_SETTINGS),
   thresholds: (): Promise<typeof THRESHOLDS> => Promise.resolve(THRESHOLDS),
   systemApps: (): Promise<readonly string[]> => Promise.resolve(['org.gnome.Settings']),
 };
@@ -321,8 +322,6 @@ describe('POST /v1/ingest', () => {
     expect(await fromSaved.thresholds()).toEqual(THRESHOLDS);
     expect(await fromSaved.systemApps()).toEqual(['org.gnome.Settings']);
     expect(await fromBroken.thresholds()).toEqual(DEFAULT_SETTINGS.thresholds);
-    expect(lines).toContainEqual(
-      expect.objectContaining({ msg: 'settings unreadable; used the defaults' }),
-    );
+    expect(lines).toContainEqual(expect.objectContaining({ msg: 'settings unreadable' }));
   });
 });
